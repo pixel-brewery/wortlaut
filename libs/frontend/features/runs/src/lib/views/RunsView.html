@@ -134,18 +134,24 @@
             [isSelected]="presenter.tab() === 'log'"
             [presenterCommand]="{ click: presenter.openTabCommand }"
             [presenterCommandParameter]="'log'"
+            [presenterCommandPreventDefault]="false"
+            [presenterCommandStopPropagation]="false"
           />
           <mosaik-tab-strip-item
             label="Changes"
             [isSelected]="presenter.tab() === 'changes'"
             [presenterCommand]="{ click: presenter.openTabCommand }"
             [presenterCommandParameter]="'changes'"
+            [presenterCommandPreventDefault]="false"
+            [presenterCommandStopPropagation]="false"
           />
           <mosaik-tab-strip-item
             label="Configuration"
             [isSelected]="presenter.tab() === 'configuration'"
             [presenterCommand]="{ click: presenter.openTabCommand }"
             [presenterCommandParameter]="'configuration'"
+            [presenterCommandPreventDefault]="false"
+            [presenterCommandStopPropagation]="false"
           />
         </mosaik-tab-strip>
 
