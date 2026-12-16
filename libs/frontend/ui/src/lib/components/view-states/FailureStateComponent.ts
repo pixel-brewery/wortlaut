@@ -1,6 +1,6 @@
 // #region Imports
 
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, inject, input } from '@angular/core';
 import { ButtonComponent } from '@pixel-brewery/mosaik-elements-angular/components/button';
 import { ErrorStateComponent } from '@pixel-brewery/mosaik-elements-angular/components/error-state';
 
@@ -23,7 +23,7 @@ import { ErrorStateComponent } from '@pixel-brewery/mosaik-elements-angular/comp
           label="Try again"
           variant="neutral"
           appearance="outline"
-          (click)="retry.emit()"
+          (click)="requestRetry()"
         />
       </mosaik-error-state>
     </div>
@@ -31,6 +31,12 @@ import { ErrorStateComponent } from '@pixel-brewery/mosaik-elements-angular/comp
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class FailureStateComponent {
+  // #region Fields
+
+  private readonly _host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+
+  // #endregion
+
   // #region Properties
 
   /**
@@ -47,12 +53,17 @@ export class FailureStateComponent {
    */
   public readonly message = input<string | null>(null);
 
+  // #endregion
+
+  // #region Methods
+
   /**
-   * Asks to load it again.
-   *
-   * @readonly
+   * Asks to load it again through a DOM `retry` event on the host, so a view binds it like the events of Mosaik's
+   * elements, for example with `[presenterCommand]="{ retry: presenter.reloadCommand }"`.
    */
-  public readonly retry = output();
+  protected requestRetry(): void {
+    this._host.dispatchEvent(new CustomEvent('retry'));
+  }
 
   // #endregion
 }

@@ -30,6 +30,7 @@
     "@pixel-brewery/mosaik-elements-foundation": "0.1.260",
     "@pixel-brewery/mosaik-icons": "0.1.260",
     "@pixel-brewery/mosaik-themes": "0.1.260",
+    "@pixel-brewery/presenter-angular": "0.1.2",
     "@pixel-brewery/wortlaut-frontend-core": "workspace:^",
     "chroma-js": "3.2.0",
     "lit": "3.3.3",

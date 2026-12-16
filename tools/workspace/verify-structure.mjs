@@ -48,6 +48,8 @@ const applicationRoots = ['apps/cli', 'apps/desktop', 'apps/frontend/app'];
 const featureFolders = new Set([
   'components',
   'contracts',
+  'directives',
+  'pipes',
   'provider',
   'routing',
   'services',

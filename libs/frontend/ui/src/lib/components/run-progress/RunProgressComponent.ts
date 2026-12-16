@@ -1,6 +1,13 @@
 // #region Imports
 
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  input,
+} from '@angular/core';
 import { ButtonComponent } from '@pixel-brewery/mosaik-elements-angular/components/button';
 import { CardComponent } from '@pixel-brewery/mosaik-elements-angular/components/card';
 import { ProgressBarComponent } from '@pixel-brewery/mosaik-elements-angular/components/progress-bar';
@@ -25,7 +32,7 @@ import type { ActiveRun } from '@pixel-brewery/wortlaut-contracts';
             variant="neutral"
             appearance="outline"
             size="small"
-            (click)="cancel.emit()"
+            (click)="requestCancel()"
           />
         </div>
         <mosaik-progress-bar
@@ -59,6 +66,12 @@ import type { ActiveRun } from '@pixel-brewery/wortlaut-contracts';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class RunProgressComponent {
+  // #region Fields
+
+  private readonly _host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+
+  // #endregion
+
   // #region Properties
 
   /**
@@ -67,13 +80,6 @@ export class RunProgressComponent {
    * @readonly
    */
   public readonly run = input.required<ActiveRun>();
-
-  /**
-   * Asks to stop the run.
-   *
-   * @readonly
-   */
-  public readonly cancel = output();
 
   /**
    * Gets the line below the bar.
@@ -87,6 +93,18 @@ export class RunProgressComponent {
       .filter((part) => part !== null)
       .join(' · ');
   });
+
+  // #endregion
+
+  // #region Methods
+
+  /**
+   * Asks to stop the run through a DOM `cancel` event on the host, so a view binds it like the events of Mosaik's
+   * elements, for example with `[presenterCommand]="{ cancel: presenter.cancelCommand }"`.
+   */
+  protected requestCancel(): void {
+    this._host.dispatchEvent(new CustomEvent('cancel'));
+  }
 
   // #endregion
 }
