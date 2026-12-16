@@ -11,7 +11,7 @@ import {
   inject,
   viewChild,
 } from '@angular/core';
-import { FormFieldDirective } from '@pixel-brewery/mosaik-elements-angular';
+import { FormFieldDirective } from '@pixel-brewery/mosaik-elements-angular/runtime';
 import { BackdropComponent } from '@pixel-brewery/mosaik-elements-angular/components/backdrop';
 import { CardComponent } from '@pixel-brewery/mosaik-elements-angular/components/card';
 import { ClickableComponent } from '@pixel-brewery/mosaik-elements-angular/components/clickable';

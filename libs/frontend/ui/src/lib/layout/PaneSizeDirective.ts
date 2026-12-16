@@ -1,7 +1,7 @@
 // #region Imports
 
 import { afterRenderEffect, Directive, ElementRef, inject, input } from '@angular/core';
-import type { SplitElement } from '@pixel-brewery/mosaik-elements-foundation';
+import type { SplitElement } from '@pixel-brewery/mosaik-elements-foundation/components/split';
 import { PaneSizeMemory } from './PaneSizeMemory';
 
 // #endregion

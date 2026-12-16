@@ -10,7 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { form } from '@angular/forms/signals';
-import { FormFieldDirective } from '@pixel-brewery/mosaik-elements-angular';
+import { FormFieldDirective } from '@pixel-brewery/mosaik-elements-angular/runtime';
 import { ButtonComponent } from '@pixel-brewery/mosaik-elements-angular/components/button';
 import { CheckboxComponent } from '@pixel-brewery/mosaik-elements-angular/components/check-box';
 import {

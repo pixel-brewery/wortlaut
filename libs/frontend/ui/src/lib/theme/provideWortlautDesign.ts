@@ -6,13 +6,13 @@ import {
   provideEnvironmentInitializer,
   type EnvironmentProviders,
 } from '@angular/core';
+import { provideForms } from '@pixel-brewery/mosaik-elements-angular/cdk/forms';
 import {
   provideDefaultIconSet,
-  provideForms,
   provideIcons,
   provideIconSet,
-  provideTheme,
-} from '@pixel-brewery/mosaik-elements-angular';
+} from '@pixel-brewery/mosaik-elements-angular/cdk/icon';
+import { provideTheme } from '@pixel-brewery/mosaik-elements-angular/cdk/theme';
 import { ReiconAliases } from '@pixel-brewery/mosaik-elements-foundation/icons/reicon';
 import { SohoTheme } from '@pixel-brewery/mosaik-themes';
 import { ThemeModeStore } from './ThemeModeStore';

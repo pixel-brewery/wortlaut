@@ -1,7 +1,7 @@
 // #region Imports
 
 import { DestroyRef, inject, Injectable, signal, effect } from '@angular/core';
-import { ThemeService } from '@pixel-brewery/mosaik-elements-angular';
+import { ThemeService } from '@pixel-brewery/mosaik-elements-angular/cdk/theme';
 
 // #endregion
 
