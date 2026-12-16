@@ -31,7 +31,7 @@
     "@pixel-brewery/synapse-provider-codex": "0.0.3",
     "@pixel-brewery/synapse-provider-opencode": "0.0.3",
     "@pixel-brewery/synapse-runtime": "0.0.3",
-    "@pixel-brewery/utilities": "0.1.187",
+    "@pixel-brewery/utilities": "0.1.260",
     "@pixel-brewery/wortlaut-ai": "0.2.4",
     "@pixel-brewery/wortlaut-contracts": "0.2.4",
     "@pixel-brewery/wortlaut-core": "0.2.4",
@@ -47,7 +47,7 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "1.32.1",
-    "@pixel-brewery/eslint-config": "0.1.187",
+    "@pixel-brewery/eslint-config": "0.1.260",
     "vite": "8.3.5",
     "vitest": "5.0.5"
   },

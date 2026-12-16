@@ -23,7 +23,7 @@
     "clean": "rimraf ./dist ./.cache"
   },
   "dependencies": {
-    "@pixel-brewery/utilities": "0.1.187",
+    "@pixel-brewery/utilities": "0.1.260",
     "@pixel-brewery/wortlaut-app": "0.2.4",
     "dotenv": "18.0.8",
     "dotenv-expand": "1000.0.0",
@@ -39,7 +39,7 @@
   },
   "devDependencies": {
     "@nx/devkit": "24.0.0",
-    "@pixel-brewery/eslint-config": "0.1.187",
+    "@pixel-brewery/eslint-config": "0.1.260",
     "@types/node": "26.6.5",
     "typescript": "6.0.3",
     "vite": "8.3.5",

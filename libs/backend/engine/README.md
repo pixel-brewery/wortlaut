@@ -19,5 +19,5 @@ pending in the review list. The review list and the run store live in the user's
 ## Package installation
 
 With Yarn, use `nodeLinker: node-modules` in `.yarnrc.yml`. Yarn Plug'n'Play is
-currently limited by Utilities 0.1.187 loading optional compiler/XML peers; see
+currently limited by Utilities 0.1.260 loading optional compiler/XML peers; see
 [package installation](https://github.com/pixel-brewery/wortlaut/blob/main/docs/release.md#package-installation).

@@ -9,7 +9,7 @@ into `main` releases it. Releases belong to the owner.
 | `ci.yml`                    | Pull requests, the merge queue, pushes to `main` and `dev` | Classifies the complete diff; code changes verify on Linux, macOS and Windows, then exercise the built and packaged app on macOS and Windows |
 | `release.yml`               | Code push to `main`, or by hand                            | One release candidate, then the installers and the packages; documentation-only automatic pushes stop before preparation                     |
 | `release-rehearsal.yml`     | Changes to the release on `dev`, or by hand                | The same on the real runners, and it publishes nothing                                                                                       |
-| `dependabot-auto-merge.yml` | After quality/release completion and hourly recovery | Refreshes current bot heads, authorizes proven native CI after reconciliation and continues protected main CI and its source-bound release |
+| `dependabot-auto-merge.yml` | After quality/release completion and hourly recovery       | Refreshes current bot heads, authorizes proven native CI after reconciliation and continues protected main CI and its source-bound release   |
 
 ## Dependency automation
 
@@ -127,7 +127,7 @@ with `read:packages` access.
 ```
 
 Yarn Plug'n'Play is currently unsupported for the CLI, AI, Engine and MCP packages:
-Utilities 0.1.187 exposes one root entrypoint that eagerly imports its optional
+Utilities 0.1.260 exposes one root entrypoint that eagerly imports its optional
 `ts-morph` and `xml2js` peers. This is an upstream Utilities packaging defect. Use
 npm or Yarn's node-modules linker until a corrected Utilities release is available.
 

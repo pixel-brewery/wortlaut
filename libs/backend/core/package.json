@@ -22,7 +22,7 @@
     "clean": "rimraf ./dist ./.cache"
   },
   "dependencies": {
-    "@pixel-brewery/utilities": "0.1.187",
+    "@pixel-brewery/utilities": "0.1.260",
     "cheerio": "1.2.0",
     "diff": "9.0.0",
     "dir-glob": "3.0.1",
@@ -35,7 +35,7 @@
     "xml2js": "0.6.2"
   },
   "devDependencies": {
-    "@pixel-brewery/eslint-config": "0.1.187",
+    "@pixel-brewery/eslint-config": "0.1.260",
     "@types/node": "26.6.5",
     "@vitest/coverage-v8": "5.0.5",
     "typescript": "6.0.3",

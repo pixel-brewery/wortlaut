@@ -4,7 +4,7 @@ Wortlaut uses its own [Wortlaut Designer](../../.agents/skills/wortlaut-designer
 
 ## One connection and configuration owner
 
-The only active Mosaik server is **`mosaik`**, a local stdio process using the preinstalled exact `@pixel-brewery/mosaik-mcp@0.1.192` development dependency:
+The only active Mosaik server is **`mosaik`**, a local stdio process using the preinstalled exact `@pixel-brewery/mosaik-mcp@0.1.260` development dependency:
 
 ```sh
 yarn exec mosaik-mcp
@@ -32,7 +32,7 @@ Install the exact root development dependency through the existing Yarn lockfile
 
 Launch the client from this repository root so Yarn resolves the installed project binary. VS Code explicitly uses `${workspaceFolder}`; the other definitions use the repository working directory. The package reads its bundled data relative to its own installation. Do not replace the binary command with `npx`, `yarn dlx`, a JavaScript path, a peer checkout or an on-demand package install.
 
-After installation, the server needs no API process, database, model credential, registry token or network connection. The bundled public catalog is the published **0.1.192 snapshot**. Its 32 public tools, resources and prompts cover documentation/catalog reads, design-tree validation, five framework exports and local Studio import artifacts. Authenticated cloud Studio reads/writes and uploads remain web-only operations outside this connection; `create_studio_project` returns a local import file rather than saving a cloud project.
+After installation, the server needs no API process, database, model credential, registry token or network connection. The bundled public catalog is the published **0.1.260 snapshot**. Its 32 public tools, resources and prompts cover documentation/catalog reads, design-tree validation, five framework exports and local Studio import artifacts. Authenticated cloud Studio reads/writes and uploads remain web-only operations outside this connection; `create_studio_project` returns a local import file rather than saving a cloud project.
 
 ## Design evidence and compatibility
 

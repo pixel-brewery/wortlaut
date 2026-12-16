@@ -16,7 +16,7 @@
     "@pixel-brewery/synapse-provider-codex": "0.0.3",
     "@pixel-brewery/synapse-provider-opencode": "0.0.3",
     "@pixel-brewery/synapse-runtime": "0.0.3",
-    "@pixel-brewery/utilities": "0.1.187",
+    "@pixel-brewery/utilities": "0.1.260",
     "@pixel-brewery/wortlaut-ai": "workspace:^",
     "@pixel-brewery/wortlaut-contracts": "workspace:^",
     "@pixel-brewery/wortlaut-engine": "workspace:^",
@@ -24,7 +24,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@pixel-brewery/eslint-config": "0.1.187",
+    "@pixel-brewery/eslint-config": "0.1.260",
     "@types/node": "26.6.5",
     "electron": "45.1.0",
     "typescript": "6.0.3",
