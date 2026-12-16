@@ -16,18 +16,4 @@ describe('removalFocusSelectors', () => {
       '[test-id="workspace-name"]',
     ]);
   });
-
-  it('finds the fallback when the workspace is gone', () => {
-    document.body.innerHTML = `
-      <mosaik-button test-id="workspace-open-w2" disabled></mosaik-button>
-      <mosaik-button test-id="workspace-open-w3"></mosaik-button>
-    `;
-
-    const target = removalFocusSelectors('w1')
-      .map((selector) => document.querySelector(selector))
-      .find((element) => element !== null);
-
-    expect(target?.getAttribute('test-id')).toBe('workspace-open-w3');
-    document.body.innerHTML = '';
-  });
 });

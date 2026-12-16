@@ -14,7 +14,9 @@
   // A bounded height gives the list its own scroll owner instead of DialogContent's.
   display: flex;
   flex-direction: column;
-  flex: 0 0 auto;
+  flex-grow: 0;
+  flex-shrink: 0;
+  flex-basis: auto;
   height: calc(
     min(calc(var(--mosaik-layout-space) * 76), calc(100dvh - var(--mosaik-layout-space) * 4)) - var(
         --mosaik-layout-space
@@ -27,14 +29,18 @@
 .picker-body {
   display: flex;
   flex-direction: column;
-  flex: 1 1 0;
+  flex-grow: 1;
+  flex-shrink: 1;
+  flex-basis: 0;
   gap: calc(var(--mosaik-layout-space) * 1.5);
   overflow: hidden;
 }
 
 .picker-body > p,
 mosaik-searchbox {
-  flex: 0 0 auto;
+  flex-grow: 0;
+  flex-shrink: 0;
+  flex-basis: auto;
 }
 
 .note,
@@ -48,7 +54,9 @@ mosaik-searchbox {
 .language-list {
   display: flex;
   flex-direction: column;
-  flex: 1 1 0;
+  flex-grow: 1;
+  flex-shrink: 1;
+  flex-basis: 0;
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
@@ -57,7 +65,9 @@ mosaik-searchbox {
 
 .language-option {
   display: flex;
-  flex: 0 0 auto;
+  flex-grow: 0;
+  flex-shrink: 0;
+  flex-basis: auto;
   align-items: center;
   gap: var(--mosaik-layout-space);
   padding: var(--mosaik-layout-space);
@@ -66,12 +76,16 @@ mosaik-searchbox {
 
 .language-option mosaik-checkbox {
   min-width: 0;
-  flex: 1 1 0;
+  flex-grow: 1;
+  flex-shrink: 1;
+  flex-basis: 0;
   overflow-wrap: anywhere;
 }
 
 .language-option code {
-  flex: 0 0 auto;
+  flex-grow: 0;
+  flex-shrink: 0;
+  flex-basis: auto;
   color: var(--mosaik-scheme-lowlight);
   font: var(--mosaik-typography-caption);
 }

@@ -7,14 +7,11 @@ import { eventValueOf } from './ValueCommandDirective';
 
 describe('eventValueOf', () => {
   it('reads the value of the target', () => {
-    const input = document.createElement('input');
     const event = new Event('input');
 
-    input.value = 'Formal';
-    input.addEventListener('input', (received) => expect(eventValueOf(received)).toBe('Formal'));
-    input.dispatchEvent(event);
+    Object.defineProperty(event, 'target', { value: { value: 'Formal' } });
 
-    expect.assertions(1);
+    expect(eventValueOf(event)).toBe('Formal');
   });
 
   it('reads the detail of a custom event', () => {
