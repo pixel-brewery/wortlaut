@@ -1,18 +1,11 @@
 // #region Imports
 
-import { ChangeDetectionStrategy, Component, inject, type OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { FormFieldDirective } from '@pixel-brewery/mosaik-elements-angular/runtime';
 import { BadgeComponent } from '@pixel-brewery/mosaik-elements-angular/components/badge';
 import { ButtonComponent } from '@pixel-brewery/mosaik-elements-angular/components/button';
 import { CardComponent } from '@pixel-brewery/mosaik-elements-angular/components/card';
-import {
-  DialogActionsComponent,
-  DialogComponent,
-  DialogContentComponent,
-  DialogHeaderComponent,
-  DialogHeaderTextComponent,
-} from '@pixel-brewery/mosaik-elements-angular/components/dialog';
 import { EmptyStateComponent } from '@pixel-brewery/mosaik-elements-angular/components/empty';
 import { IconComponent } from '@pixel-brewery/mosaik-elements-angular/components/icon';
 import { MessageComponent } from '@pixel-brewery/mosaik-elements-angular/components/message';
@@ -47,6 +40,7 @@ import {
   PaneSizeDirective,
   WriteResultComponent,
 } from '@pixel-brewery/wortlaut-frontend-ui';
+import { CommandDirective, provideViewPresenter, View } from '@pixel-brewery/presenter-angular';
 import { TranslationsViewPresenter } from '../view-presenters/TranslationsViewPresenter';
 
 // #endregion
@@ -61,11 +55,7 @@ import { TranslationsViewPresenter } from '../view-presenters/TranslationsViewPr
     ButtonComponent,
     CardComponent,
     CodexFileAccessNoticeComponent,
-    DialogActionsComponent,
-    DialogComponent,
-    DialogContentComponent,
-    DialogHeaderComponent,
-    DialogHeaderTextComponent,
+    CommandDirective,
     DryRunNoticeComponent,
     EmptyStateComponent,
     FailureStateComponent,
@@ -94,32 +84,9 @@ import { TranslationsViewPresenter } from '../view-presenters/TranslationsViewPr
     TextBoxComponent,
     WriteResultComponent,
   ],
-  providers: [TranslationsViewPresenter],
+  providers: [provideViewPresenter(TranslationsViewPresenter)],
   templateUrl: './TranslationsView.html',
   styleUrl: './TranslationsView.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class TranslationsView implements OnInit {
-  // #region Properties
-
-  /**
-   * Gets the presenter.
-   *
-   * @readonly
-   */
-  protected readonly presenter = inject(TranslationsViewPresenter);
-
-  // #endregion
-
-  // #region Methods
-
-  /**
-   * @public
-   * @override
-   */
-  public ngOnInit(): void {
-    void this.presenter.load();
-  }
-
-  // #endregion
-}
+export class TranslationsView extends View<TranslationsViewPresenter> {}

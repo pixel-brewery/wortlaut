@@ -1,0 +1,35 @@
+<ng-template mosaikDialogHeader>
+  <mosaik-dialog-header slot="header"
+    ><mosaik-dialog-header-text text="Add a locale"
+  /></mosaik-dialog-header>
+</ng-template>
+<ng-template mosaikDialogContent>
+  <div class="dialog-body">
+    <span class="muted"
+      >The project lists it as a target, as a change set. Its catalog comes with the first
+      translations you write.</span
+    >
+    <mosaik-textbox
+      label="Locale"
+      placeholder="For example fr or pt-BR"
+      [formField]="presenter.form.code"
+    />
+  </div>
+</ng-template>
+<ng-template mosaikDialogActions>
+  <mosaik-dialog-actions slot="actions">
+    <mosaik-button
+      label="Cancel"
+      appearance="plain"
+      [presenterCommand]="{ click: presenter.closeCommand }"
+    />
+    <mosaik-button
+      label="Add locale"
+      variant="primary"
+      appearance="solid"
+      [disabled]="!presenter.canAdd()"
+      [isBusy]="presenter.busy()"
+      [presenterCommand]="{ click: presenter.addCommand }"
+    />
+  </mosaik-dialog-actions>
+</ng-template>

@@ -4,7 +4,7 @@
       <wortlaut-failure-state
         header="This run could not be read"
         [message]="presenter.error()"
-        (retry)="presenter.load()"
+        [presenterCommand]="{ retry: presenter.reloadCommand }"
       />
     } @else if (presenter.run(); as run) {
       <div class="run-header">
@@ -31,13 +31,13 @@
                 label="Pause"
                 variant="neutral"
                 appearance="outline"
-                (click)="presenter.pause()"
+                [presenterCommand]="{ click: presenter.pauseCommand }"
               />
               <mosaik-button
                 label="Stop and keep result"
                 variant="neutral"
                 appearance="outline"
-                (click)="presenter.stop()"
+                [presenterCommand]="{ click: presenter.stopCommand }"
               />
             }
             @case ('paused') {
@@ -45,13 +45,13 @@
                 label="Resume"
                 variant="neutral"
                 appearance="outline"
-                (click)="presenter.resume()"
+                [presenterCommand]="{ click: presenter.resumeCommand }"
               />
               <mosaik-button
                 label="Stop and keep result"
                 variant="neutral"
                 appearance="outline"
-                (click)="presenter.stop()"
+                [presenterCommand]="{ click: presenter.stopCommand }"
               />
             }
             @case ('failed') {
@@ -59,21 +59,21 @@
                 <mosaik-button
                   variant="neutral"
                   appearance="outline"
-                  [label]="'Resume from chunk ' + run.failure.chunk"
-                  (click)="presenter.resume()"
+                  [label]="`Resume from chunk ${run.failure.chunk}`"
+                  [presenterCommand]="{ click: presenter.resumeCommand }"
                 />
                 <mosaik-button
                   label="Stop and keep result"
                   variant="neutral"
                   appearance="outline"
-                  (click)="presenter.stop()"
+                  [presenterCommand]="{ click: presenter.stopCommand }"
                 />
               } @else {
                 <mosaik-button
                   label="Back to set up"
                   variant="neutral"
                   appearance="outline"
-                  (click)="presenter.backToSetup()"
+                  [presenterCommand]="{ click: presenter.backToSetupCommand }"
                 />
               }
             }
@@ -81,14 +81,14 @@
               <mosaik-button
                 label="Back to set up"
                 appearance="plain"
-                (click)="presenter.backToSetup()"
+                [presenterCommand]="{ click: presenter.backToSetupCommand }"
               />
               <mosaik-button
                 label="Run again"
                 variant="neutral"
                 appearance="outline"
                 [isBusy]="presenter.busy()"
-                (click)="presenter.again()"
+                [presenterCommand]="{ click: presenter.againCommand }"
               />
             }
           }
@@ -103,7 +103,9 @@
               [icon]="(locale.code | localeFlag) ?? ''"
               [label]="locale.name"
               [isChecked]="locale.isChecked"
-              (click)="presenter.pickLocale(locale.code)"
+              [presenterCommand]="{ click: presenter.pickLocaleCommand }"
+              [presenterCommandParameter]="locale.code"
+              [presenterCommandStopPropagation]="false"
             />
           }
         </mosaik-segment>
@@ -113,7 +115,7 @@
         @if (failure.canResume) {
           <mosaik-message
             variant="danger"
-            [header]="'Chunk ' + failure.chunk + ' failed: ' + failure.message"
+            [header]="`Chunk ${failure.chunk} failed: ${failure.message}`"
             [content]="presenter.failureContent()"
           />
         } @else {
@@ -160,7 +162,7 @@
             />
             <div aria-hidden="true" class="cells">
               @for (cell of presenter.cells(); track cell.index) {
-                <span class="cell" [class]="'cell-' + cell.state" [title]="cell.title"></span>
+                <span class="cell" [class]="`cell-${cell.state}`" [title]="cell.title"></span>
               }
             </div>
             <div class="legend">
@@ -183,7 +185,7 @@
                 label="Show more chunks"
                 appearance="plain"
                 size="small"
-                (click)="presenter.showMoreCells()"
+                [presenterCommand]="{ click: presenter.showMoreCellsCommand }"
               />
             </div>
           }
@@ -219,12 +221,16 @@
                     <mosaik-segment-item
                       label="All"
                       [isChecked]="presenter.filter() === 'all'"
-                      (click)="presenter.pickFilter('all')"
+                      [presenterCommand]="{ click: presenter.pickFilterCommand }"
+                      [presenterCommandParameter]="'all'"
+                      [presenterCommandStopPropagation]="false"
                     />
                     <mosaik-segment-item
-                      [label]="'Needs attention ' + presenter.attentionCount()"
+                      [label]="`Needs attention ${presenter.attentionCount()}`"
                       [isChecked]="presenter.filter() === 'attention'"
-                      (click)="presenter.pickFilter('attention')"
+                      [presenterCommand]="{ click: presenter.pickFilterCommand }"
+                      [presenterCommandParameter]="'attention'"
+                      [presenterCommandStopPropagation]="false"
                     />
                   </mosaik-segment>
                   <mosaik-button
@@ -235,7 +241,7 @@
                     [title]="presenter.writeBlocker() ?? ''"
                     [disabled]="presenter.writeBlocker() !== null || presenter.busy()"
                     [isBusy]="presenter.busy()"
-                    (click)="presenter.write()"
+                    [presenterCommand]="{ click: presenter.writeCommand }"
                   />
                 </div>
               </div>
@@ -275,11 +281,12 @@
                             <mosaik-table-body-cell>
                               <div class="value-cell">
                                 <mosaik-textbox
-                                  [attr.aria-label]="presenter.targetName() + ' for ' + row.key"
+                                  [attr.aria-label]="`${presenter.targetName()} for ${row.key}`"
                                   [value]="row.value"
                                   [invalid]="row.isDanger"
                                   [readonly]="row.written || presenter.busy()"
-                                  (input)="onEdit(row.key, $event)"
+                                  [wortlautValueCommand]="presenter.editCommand"
+                                  [wortlautValueCommandKey]="row.key"
                                 />
                                 @if (row.note) {
                                   <div class="row-note" [class]="row.noteClass">{{ row.note }}</div>
@@ -290,11 +297,14 @@
                             </mosaik-table-body-cell>
                             <mosaik-table-body-cell>
                               <mosaik-checkbox
-                                [attr.aria-label]="'Accept ' + row.key"
+                                [attr.aria-label]="`Accept ${row.key}`"
                                 [isChecked]="row.accepted"
                                 [disabled]="!row.canAccept || row.written || presenter.busy()"
-                                (checked)="presenter.accept(row, true)"
-                                (unchecked)="presenter.accept(row, false)"
+                                [presenterCommand]="{
+                                  checked: presenter.acceptCommand,
+                                  unchecked: presenter.rejectCommand,
+                                }"
+                                [presenterCommandParameter]="row"
                               />
                             </mosaik-table-body-cell>
                           </mosaik-table-body-row>
@@ -320,7 +330,7 @@
                   label="Show more"
                   appearance="plain"
                   size="small"
-                  (click)="presenter.showMore()"
+                  [presenterCommand]="{ click: presenter.showMoreCommand }"
                 />
               </div>
             }
@@ -354,7 +364,7 @@
               <div slot="content" class="log-body">
                 <wortlaut-text-window
                   [text]="presenter.log()"
-                  [pageKey]="run.runId + ':log'"
+                  [pageKey]="`${run.runId}:log`"
                   test-id="generate-log"
                 />
               </div>

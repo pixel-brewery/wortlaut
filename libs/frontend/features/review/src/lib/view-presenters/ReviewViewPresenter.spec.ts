@@ -4,9 +4,25 @@ import { TestBed } from '@angular/core/testing';
 import type { ReviewDetail, ReviewItem } from '@pixel-brewery/wortlaut-contracts';
 import { DesktopApi, ShellSession } from '@pixel-brewery/wortlaut-frontend-core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ReviewViewPresenter, titleOf } from './ReviewViewPresenter';
+import {
+  describeReviewFiles,
+  describeReviewWhen,
+  ReviewViewPresenter,
+  titleOf,
+} from './ReviewViewPresenter';
 
 // #endregion
+
+/**
+ * Lets the asynchronous work a command started settle.
+ */
+async function settle(): Promise<void> {
+  if (vi.isFakeTimers()) {
+    await vi.advanceTimersByTimeAsync(0);
+  } else {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
 
 const ITEM: ReviewItem = {
   id: 'c1',
@@ -134,10 +150,12 @@ describe('ReviewViewPresenter', () => {
       detail: { ...DETAIL, fileCount: files.length, files },
     });
     await session.refresh();
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     // act
-    await presenter.setFilePage(2);
+    presenter.setFilePageCommand.execute({ page: 2 });
+    await settle();
 
     // assert
     expect(request).toHaveBeenCalledWith('changes.get', { id: 'c1', fileOffset: 0, fileLimit: 5 });
@@ -165,8 +183,10 @@ describe('ReviewViewPresenter', () => {
     await session.refresh();
 
     // act
-    await presenter.load();
-    await presenter.approve();
+    presenter.initialize();
+    await settle();
+    presenter.approveCommand.execute();
+    await settle();
 
     // assert
     expect(presenter.detail.value()?.files).toHaveLength(5);
@@ -185,11 +205,14 @@ describe('ReviewViewPresenter', () => {
       detail: { ...DETAIL, fileCount: 12, files },
     });
     await session.refresh();
-    await presenter.load();
-    await presenter.setFilePage(2);
+    presenter.initialize();
+    await settle();
+    presenter.setFilePageCommand.execute({ page: 2 });
+    await settle();
 
     // act
-    await presenter.select('c1');
+    presenter.selectCommand.execute('c1');
+    await settle();
 
     // assert
     expect(presenter.filePage()).toBe(0);
@@ -210,13 +233,14 @@ describe('ReviewViewPresenter', () => {
       detail: { ...DETAIL, findings, findingCount: findings.length },
     });
     await session.refresh();
-    await presenter.load();
+    presenter.initialize();
+    await settle();
     expect(presenter.items()).toHaveLength(50);
     expect(presenter.findings()).toHaveLength(100);
 
     // act
-    presenter.showMoreItems();
-    presenter.showMoreFindings();
+    presenter.showMoreItemsCommand.execute();
+    presenter.showMoreFindingsCommand.execute();
 
     // assert
     expect(presenter.items().at(-1)?.id).toBe('c76');
@@ -232,7 +256,8 @@ describe('ReviewViewPresenter', () => {
     await session.refresh();
 
     // act
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     // assert
     expect(presenter.selectedId()).toBe('c1');
@@ -245,10 +270,12 @@ describe('ReviewViewPresenter', () => {
     const { presenter, session, request } = setUp({ dryRun: true });
 
     await session.refresh();
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     // act
-    await presenter.approve();
+    presenter.approveCommand.execute();
+    await settle();
 
     // assert
     expect(presenter.canApply()).toBe(false);
@@ -260,10 +287,12 @@ describe('ReviewViewPresenter', () => {
     const { presenter, session, request } = setUp({ dryRun: false });
 
     await session.refresh();
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     // act
-    await presenter.approve();
+    presenter.approveCommand.execute();
+    await settle();
 
     // assert
     expect(request).toHaveBeenCalledWith('changes.apply', { id: 'c1' });
@@ -282,10 +311,12 @@ describe('ReviewViewPresenter', () => {
     });
 
     await session.refresh();
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     // act
-    await presenter.approve();
+    presenter.approveCommand.execute();
+    await settle();
 
     // assert
     expect(presenter.message()).toContain('lang.en.json changed');
@@ -302,7 +333,8 @@ describe('ReviewViewPresenter', () => {
     await session.refresh();
 
     // act
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     // assert
     expect(presenter.canApply()).toBe(false);
@@ -313,10 +345,12 @@ describe('ReviewViewPresenter', () => {
     const { presenter, session, request } = setUp({ dryRun: true });
 
     await session.refresh();
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     // act
-    await presenter.discard();
+    presenter.discardCommand.execute();
+    await settle();
 
     // assert
     expect(request).toHaveBeenCalledWith('changes.discard', { id: 'c1' });
@@ -333,13 +367,16 @@ describe('ReviewViewPresenter', () => {
     });
 
     await session.refresh();
-    await presenter.load();
+    presenter.initialize();
+    await settle();
     request.mockImplementationOnce(() => pending);
 
     // act
-    const selection = presenter.select('c2');
+    presenter.selectCommand.execute('c2');
+    await settle();
 
-    await presenter.discard();
+    presenter.discardCommand.execute();
+    await settle();
 
     // assert
     expect(presenter.selectedId()).toBe('c2');
@@ -349,14 +386,15 @@ describe('ReviewViewPresenter', () => {
 
     // act
     resolveDetail({ ...DETAIL, ...other });
-    await selection;
+    await settle();
 
     // assert
     expect(presenter.canDiscard()).toBe(true);
     expect(presenter.canApply()).toBe(false);
 
     // act
-    await presenter.discard();
+    presenter.discardCommand.execute();
+    await settle();
 
     // assert
     expect(request.mock.calls.filter(([method]) => method === 'changes.discard')).toEqual([
@@ -368,5 +406,37 @@ describe('ReviewViewPresenter', () => {
     // act & assert
     expect(titleOf({ command: 'detect.apply' })).toBe('Hard-coded strings');
     expect(titleOf({ command: 'init' })).toBe('Configuration file');
+  });
+
+  it('writes where, when and how many files a change set holds', () => {
+    // arrange
+    const now = new Date('2026-01-01T12:00:00Z');
+
+    // act & assert
+    expect(
+      describeReviewWhen(
+        { projectName: 'shop', surface: 'desktop', createdAt: now.toISOString() },
+        now,
+      ),
+    ).toMatch(/^shop · .+ · .+$/);
+    expect(describeReviewFiles({ fileCount: 1 })).toBe('1 file');
+    expect(describeReviewFiles({ fileCount: 2 })).toBe('2 files');
+  });
+
+  it('reloads the list with the retry command', async () => {
+    // arrange
+    const { presenter, session, request } = setUp({ dryRun: true });
+
+    await session.refresh();
+    presenter.initialize();
+    await settle();
+    request.mockClear();
+
+    // act
+    presenter.reloadCommand.execute();
+    await settle();
+
+    // assert
+    expect(request).toHaveBeenCalledWith('changes.list', { workspaceId: 'w1' });
   });
 });

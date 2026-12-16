@@ -1,6 +1,6 @@
 // #region Imports
 
-import { ChangeDetectionStrategy, Component, inject, type OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { BadgeComponent } from '@pixel-brewery/mosaik-elements-angular/components/badge';
 import { ButtonComponent } from '@pixel-brewery/mosaik-elements-angular/components/button';
 import {
@@ -33,8 +33,10 @@ import {
   LocaleLabelComponent,
   PaneSizeDirective,
   TextWindowComponent,
+  ValueCommandDirective,
   WriteResultComponent,
 } from '@pixel-brewery/wortlaut-frontend-ui';
+import { CommandDirective, provideViewPresenter, View } from '@pixel-brewery/presenter-angular';
 import { GenerateRunViewPresenter } from '../view-presenters/GenerateRunViewPresenter';
 
 // #endregion
@@ -51,6 +53,7 @@ import { GenerateRunViewPresenter } from '../view-presenters/GenerateRunViewPres
     CardComponent,
     CardHeaderComponent,
     CheckboxComponent,
+    CommandDirective,
     FailureStateComponent,
     IconComponent,
     LoadingStateComponent,
@@ -71,44 +74,12 @@ import { GenerateRunViewPresenter } from '../view-presenters/GenerateRunViewPres
     TableHeaderRowComponent,
     TextBoxComponent,
     TextWindowComponent,
+    ValueCommandDirective,
     WriteResultComponent,
   ],
-  providers: [GenerateRunViewPresenter],
+  providers: [provideViewPresenter(GenerateRunViewPresenter)],
   templateUrl: './GenerateRunView.html',
   styleUrl: './GenerateRunView.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class GenerateRunView implements OnInit {
-  // #region Properties
-
-  /**
-   * Gets the presenter.
-   *
-   * @readonly
-   */
-  protected readonly presenter = inject(GenerateRunViewPresenter);
-
-  // #endregion
-
-  // #region Methods
-
-  /**
-   * @public
-   * @override
-   */
-  public ngOnInit(): void {
-    void this.presenter.load();
-  }
-
-  /**
-   * Passes on what the user typed.
-   *
-   * @param key The key.
-   * @param event The input event.
-   */
-  protected onEdit(key: string, event: Event): void {
-    this.presenter.edit(key, (event.target as HTMLInputElement).value);
-  }
-
-  // #endregion
-}
+export class GenerateRunView extends View<GenerateRunViewPresenter> {}

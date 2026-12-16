@@ -1,0 +1,9 @@
+.dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--mosaik-layout-space) * 1.5);
+}
+
+mosaik-textbox {
+  width: 100%;
+}

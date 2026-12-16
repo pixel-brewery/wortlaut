@@ -1,6 +1,7 @@
 // #region Imports
 
 import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { form } from '@angular/forms/signals';
 import { ActivatedRoute } from '@angular/router';
 import type {
@@ -21,6 +22,8 @@ import {
   localeName,
   ShellSession,
 } from '@pixel-brewery/wortlaut-frontend-core';
+import { type Command, command, ViewPresenter } from '@pixel-brewery/presenter-angular';
+import { TranslationsAddLocaleDialog } from '../services/TranslationsAddLocaleDialog';
 
 // #endregion
 
@@ -38,11 +41,6 @@ const LISTED_NAMESPACES = 13;
  * How many source usages the details reveal at a time.
  */
 const USAGE_PAGE_SIZE = 50;
-
-/**
- * What a locale tag looks like.
- */
-const LOCALE_TAG = /^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*$/;
 
 /**
  * Writes the flags of a row as badges.
@@ -70,14 +68,28 @@ export function flagsOf(
 }
 
 /**
+ * The page a paginator reports.
+ */
+export interface ITranslationsKeyPage {
+  /**
+   * Gets the zero-based page.
+   *
+   * @readonly
+   */
+  readonly pageIndex: number;
+}
+
+/**
  * Owns Translations: the namespaces, search and filters, the selected key and its editor. Saving builds a change set for one
  * catalog, and with Dry run on it waits in Review.
  */
 @Injectable()
-export class TranslationsViewPresenter {
+export class TranslationsViewPresenter extends ViewPresenter {
   // #region Fields
 
   private readonly _api = inject(DesktopApi);
+  private readonly _destroyRef = inject(DestroyRef);
+  private readonly _addLocaleDialog = inject(TranslationsAddLocaleDialog);
   private readonly _shell = inject(ShellSession);
   private readonly _route = inject(ActivatedRoute, { optional: true });
   private readonly _namespace = signal<string | null>(null);
@@ -94,11 +106,32 @@ export class TranslationsViewPresenter {
   private readonly _outcome = signal<WriteOutcome | null>(null);
   private readonly _message = signal<string | null>(null);
   private readonly _busy = signal(false);
-  private readonly _addingLocale = signal(false);
-  private readonly _newLocale = signal({ code: '' });
   private readonly _suggestion = signal<AiValueProposal | null>(null);
   private readonly _suggesting = signal<string | null>(null);
   private readonly _suggestError = signal<string | null>(null);
+  private readonly _reloadCommand = command<void>(() => void this.load());
+  private readonly _reloadKeysCommand = command<void>(() => void this.keys.reload());
+  private readonly _pickNamespaceCommand = command<string>((name) => this.pickNamespace(name));
+  private readonly _showMoreNamespacesCommand = command<void>(() =>
+    this._namespaceLimit.update((limit) => limit + LISTED_NAMESPACES),
+  );
+  private readonly _pickFilterCommand = command<CatalogFilter>((filter) => this.pickFilter(filter));
+  private readonly _pickPageCommand = command<ITranslationsKeyPage>((event) =>
+    this.pickPage(event.pageIndex),
+  );
+  private readonly _selectCommand = command<string>((key) => void this.select(key));
+  private readonly _saveCommand = command<void>(() => void this.save());
+  private readonly _revertCommand = command<void>(() => this.revert());
+  private readonly _saveCommentCommand = command<void>(() => void this.saveComment());
+  private readonly _suggestCommand = command<void>(() => void this.suggest());
+  private readonly _applySuggestionCommand = command<void>(() => this.applySuggestion());
+  private readonly _discardSuggestionCommand = command<void>(() => this.discardSuggestion());
+  private readonly _showMoreUsagesCommand = command<void>(() =>
+    this._usageLimit.update((limit) => limit + USAGE_PAGE_SIZE),
+  );
+  private readonly _openAddLocaleCommand = command<void>(() =>
+    this.onExecuteOpenAddLocaleCommand(),
+  );
 
   // #endregion
 
@@ -108,6 +141,8 @@ export class TranslationsViewPresenter {
    * Constructs a new instance of the `TranslationsViewPresenter` class.
    */
   public constructor() {
+    super();
+
     bindShortcuts({
       run: () => this.save(),
       suggest: () => this.suggest(),
@@ -123,7 +158,7 @@ export class TranslationsViewPresenter {
       }
     });
 
-    inject(DestroyRef).onDestroy(() => opened?.unsubscribe());
+    this._destroyRef.onDestroy(() => opened?.unsubscribe());
 
     // Search and filters ask main again. Reading the catalogs happens once, so this stays quick.
     effect(() => {
@@ -259,13 +294,6 @@ export class TranslationsViewPresenter {
    * @readonly
    */
   public readonly editorForm = form(this._editor);
-
-  /**
-   * Gets the form of a new locale.
-   *
-   * @readonly
-   */
-  public readonly newLocaleForm = form(this._newLocale);
 
   /**
    * Gets the filter.
@@ -562,31 +590,161 @@ export class TranslationsViewPresenter {
   public readonly busy = this._busy.asReadonly();
 
   /**
-   * Gets whether the dialog of a new locale is open.
+   * Gets the command that loads the view again.
    *
    * @readonly
    */
-  public readonly addingLocale = this._addingLocale.asReadonly();
+  public get reloadCommand(): Command<void> {
+    return this._reloadCommand;
+  }
 
   /**
-   * Gets whether the new locale can be added.
+   * Gets the command that reads the keys again.
    *
    * @readonly
    */
-  public readonly canAddLocale = computed(
-    () => LOCALE_TAG.test(this._newLocale().code.trim()) && !this._busy(),
-  );
+  public get reloadKeysCommand(): Command<void> {
+    return this._reloadKeysCommand;
+  }
+
+  /**
+   * Gets the command that shows one namespace, or all of them again when it is the shown one.
+   *
+   * @readonly
+   */
+  public get pickNamespaceCommand(): Command<string> {
+    return this._pickNamespaceCommand;
+  }
+
+  /**
+   * Gets the command that reveals the next group of namespaces.
+   *
+   * @readonly
+   */
+  public get showMoreNamespacesCommand(): Command<void> {
+    return this._showMoreNamespacesCommand;
+  }
+
+  /**
+   * Gets the command that sets the filter.
+   *
+   * @readonly
+   */
+  public get pickFilterCommand(): Command<CatalogFilter> {
+    return this._pickFilterCommand;
+  }
+
+  /**
+   * Gets the command that selects the page a paginator reports, without changing the selected key or editor draft.
+   *
+   * @readonly
+   */
+  public get pickPageCommand(): Command<ITranslationsKeyPage> {
+    return this._pickPageCommand;
+  }
+
+  /**
+   * Gets the command that selects a key.
+   *
+   * @readonly
+   */
+  public get selectCommand(): Command<string> {
+    return this._selectCommand;
+  }
+
+  /**
+   * Gets the command that saves the value, as a change set for that catalog.
+   *
+   * @readonly
+   */
+  public get saveCommand(): Command<void> {
+    return this._saveCommand;
+  }
+
+  /**
+   * Gets the command that goes back to the value of the catalog.
+   *
+   * @readonly
+   */
+  public get revertCommand(): Command<void> {
+    return this._revertCommand;
+  }
+
+  /**
+   * Gets the command that saves the comment, as a change set for that catalog.
+   *
+   * @readonly
+   */
+  public get saveCommentCommand(): Command<void> {
+    return this._saveCommentCommand;
+  }
+
+  /**
+   * Gets the command that asks AI for a value. The answer stays a proposal.
+   *
+   * @readonly
+   */
+  public get suggestCommand(): Command<void> {
+    return this._suggestCommand;
+  }
+
+  /**
+   * Gets the command that fills the editor with the suggestion, without saving.
+   *
+   * @readonly
+   */
+  public get applySuggestionCommand(): Command<void> {
+    return this._applySuggestionCommand;
+  }
+
+  /**
+   * Gets the command that drops the suggestion, and cancels one that is on its way.
+   *
+   * @readonly
+   */
+  public get discardSuggestionCommand(): Command<void> {
+    return this._discardSuggestionCommand;
+  }
+
+  /**
+   * Gets the command that reveals the next group of source usages.
+   *
+   * @readonly
+   */
+  public get showMoreUsagesCommand(): Command<void> {
+    return this._showMoreUsagesCommand;
+  }
+
+  /**
+   * Gets the command that opens the dialog of a new locale.
+   *
+   * @readonly
+   */
+  public get openAddLocaleCommand(): Command<void> {
+    return this._openAddLocaleCommand;
+  }
 
   // #endregion
 
   // #region Methods
 
   /**
+   * Loads the view when it opens.
+   *
+   * @public
+   * @override
+   */
+  public override initialize(): void {
+    super.initialize();
+    void this.load();
+  }
+
+  /**
    * Loads the view.
    *
    * @returns When it is loaded.
    */
-  public async load(): Promise<void> {
+  private async load(): Promise<void> {
     await this.reload();
 
     const key = this._route?.snapshot.queryParamMap.get('key');
@@ -602,7 +760,7 @@ export class TranslationsViewPresenter {
    * @param key The key.
    * @returns When its details are loaded.
    */
-  public async open(key: string): Promise<void> {
+  private async open(key: string): Promise<void> {
     this._page.set(0);
     this._namespace.set(null);
     this._filter.set('all');
@@ -615,7 +773,7 @@ export class TranslationsViewPresenter {
    *
    * @returns When its details are loaded.
    */
-  public async selectNextOpen(): Promise<void> {
+  private async selectNextOpen(): Promise<void> {
     const rows = this.keys.value()?.rows ?? [];
     const isOpen = (row: CatalogKeyRow): boolean =>
       row.target === null || row.target.length === 0 || row.flags.length > 0;
@@ -634,16 +792,9 @@ export class TranslationsViewPresenter {
    *
    * @param name The namespace, or `null` for all.
    */
-  public pickNamespace(name: string | null): void {
+  private pickNamespace(name: string | null): void {
     this._namespace.set(name === this._namespace() ? null : name);
     this._page.set(0);
-  }
-
-  /**
-   * Reveals the next group of namespaces.
-   */
-  public showMoreNamespaces(): void {
-    this._namespaceLimit.update((limit) => limit + LISTED_NAMESPACES);
   }
 
   /**
@@ -651,7 +802,7 @@ export class TranslationsViewPresenter {
    *
    * @param filter The filter.
    */
-  public pickFilter(filter: CatalogFilter): void {
+  private pickFilter(filter: CatalogFilter): void {
     this._filter.set(filter);
     this._page.set(0);
   }
@@ -661,7 +812,7 @@ export class TranslationsViewPresenter {
    *
    * @param page - The zero-based page index.
    */
-  public pickPage(page: number): void {
+  private pickPage(page: number): void {
     if (Number.isInteger(page)) {
       const last = Math.max(0, Math.ceil(this.matchingCount() / PAGE_SIZE) - 1);
 
@@ -670,19 +821,12 @@ export class TranslationsViewPresenter {
   }
 
   /**
-   * Reveals the next group of source usages.
-   */
-  public showMoreUsages(): void {
-    this._usageLimit.update((limit) => limit + USAGE_PAGE_SIZE);
-  }
-
-  /**
    * Selects a key.
    *
    * @param key The key.
    * @returns When its details are loaded.
    */
-  public async select(key: string): Promise<void> {
+  private async select(key: string): Promise<void> {
     this.discardSuggestion();
     this._usageLimit.set(USAGE_PAGE_SIZE);
     this._selectedKey.set(key);
@@ -696,7 +840,7 @@ export class TranslationsViewPresenter {
    *
    * @returns When it is done.
    */
-  public async save(): Promise<void> {
+  private async save(): Promise<void> {
     const key = this._selectedKey();
     const locale = this._target();
 
@@ -717,7 +861,7 @@ export class TranslationsViewPresenter {
   /**
    * Goes back to the value of the catalog.
    */
-  public revert(): void {
+  private revert(): void {
     const detail = this.detail.value();
 
     this._editor.update((editor) => ({ ...editor, value: detail?.target ?? '' }));
@@ -728,7 +872,7 @@ export class TranslationsViewPresenter {
    *
    * @returns When the answer is there.
    */
-  public async suggest(): Promise<void> {
+  private async suggest(): Promise<void> {
     const key = this._selectedKey();
     const locale = this.target();
 
@@ -768,7 +912,7 @@ export class TranslationsViewPresenter {
   /**
    * Fills the editor with the suggestion, without saving.
    */
-  public applySuggestion(): void {
+  private applySuggestion(): void {
     const suggestion = this._suggestion();
 
     if (suggestion) {
@@ -780,7 +924,7 @@ export class TranslationsViewPresenter {
   /**
    * Goes back to no suggestion, and cancels one that is on its way.
    */
-  public discardSuggestion(): void {
+  private discardSuggestion(): void {
     const requestId = this._suggesting();
 
     if (requestId) {
@@ -797,7 +941,7 @@ export class TranslationsViewPresenter {
    *
    * @returns When it is done.
    */
-  public async saveComment(): Promise<void> {
+  private async saveComment(): Promise<void> {
     const key = this._selectedKey();
     const locale = this._target() ?? this.overview.value()?.baseLocale;
 
@@ -816,37 +960,37 @@ export class TranslationsViewPresenter {
   }
 
   /**
-   * Opens the dialog of a new locale.
+   * Opens the dialog of a new locale. It stays open while the locale is added, and the view closes it with itself.
    */
-  public openAddLocale(): void {
-    this._newLocale.set({ code: '' });
-    this._addingLocale.set(true);
+  private onExecuteOpenAddLocaleCommand(): void {
+    this._addLocaleDialog
+      .open({
+        baseName: this.baseName,
+        busy: this.busy,
+        add: (locale) => this.addLocale(locale),
+      })
+      .pipe(takeUntilDestroyed(this._destroyRef))
+      .subscribe();
   }
 
   /**
-   * Closes the dialog of a new locale.
-   */
-  public closeAddLocale(): void {
-    this._addingLocale.set(false);
-  }
-
-  /**
-   * Adds a locale as a copy of the base locale, for every catalog of it.
+   * Adds a locale as a copy of the base locale, for every catalog of it. The dialog closes when it is done, also when it
+   * failed, and the view says why.
    *
-   * @returns When it is done.
+   * @param locale The validated locale.
+   * @returns Whether the dialog closes.
    */
-  public async addLocale(): Promise<void> {
-    if (this.canAddLocale()) {
-      await this.write(
-        () =>
-          this._api.request('catalog.addLocale', {
-            projectId: this.requireProject(),
-            locale: this._newLocale().code.trim(),
-          }),
-        null,
-      );
-      this._addingLocale.set(false);
-    }
+  private async addLocale(locale: string): Promise<boolean> {
+    await this.write(
+      () =>
+        this._api.request('catalog.addLocale', {
+          projectId: this.requireProject(),
+          locale,
+        }),
+      null,
+    );
+
+    return true;
   }
 
   /**

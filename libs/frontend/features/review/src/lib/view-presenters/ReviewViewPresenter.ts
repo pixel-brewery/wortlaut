@@ -17,6 +17,7 @@ import {
   ShellSession,
   surfaceName,
 } from '@pixel-brewery/wortlaut-frontend-core';
+import { type Command, command, ViewPresenter } from '@pixel-brewery/presenter-angular';
 
 // #endregion
 
@@ -52,11 +53,49 @@ export function titleOf(item: Pick<ReviewItem, 'command'>): string {
 }
 
 /**
+ * Writes where and when a change set came from.
+ *
+ * @param item The change set.
+ * @param now The moment the list was read.
+ * @returns For example `shop · Desktop app · 2 min ago`.
+ */
+export function describeReviewWhen(
+  item: Pick<ReviewItem, 'projectName' | 'surface' | 'createdAt'>,
+  now: Date,
+): string {
+  return [item.projectName, surfaceName(item.surface), formatInstant(item.createdAt, now)]
+    .filter((part) => part !== null)
+    .join(' · ');
+}
+
+/**
+ * Writes how many files a change set holds.
+ *
+ * @param item The change set.
+ * @returns For example `2 files`.
+ */
+export function describeReviewFiles(item: Pick<ReviewItem, 'fileCount'>): string {
+  return countOf(item.fileCount, 'file');
+}
+
+/**
+ * The page a paginator reports.
+ */
+export interface IReviewFilePage {
+  /**
+   * Gets the zero-based page.
+   *
+   * @readonly
+   */
+  readonly page: number;
+}
+
+/**
  * Owns Review: the pending change sets of the open workspace, their diffs, and approving or discarding one. Applying writes
  * all of its files or none, and while Dry run is on it waits.
  */
 @Injectable()
-export class ReviewViewPresenter {
+export class ReviewViewPresenter extends ViewPresenter {
   // #region Fields
 
   private readonly _api = inject(DesktopApi);
@@ -71,6 +110,20 @@ export class ReviewViewPresenter {
   private readonly _outcome = signal<WriteOutcome | null>(null);
   private readonly _busy = signal(false);
   private readonly _now = signal(new Date());
+  private readonly _reloadCommand = command<void>(() => void this.load());
+  private readonly _reloadDetailCommand = command<void>(() => void this.detail.reload());
+  private readonly _selectCommand = command<string>((id) => void this.select(id));
+  private readonly _setFilePageCommand = command<IReviewFilePage>(
+    (event) => void this.setFilePage(event.page),
+  );
+  private readonly _showMoreItemsCommand = command<void>(() =>
+    this._listLimit.update((limit) => limit + LIST_PAGE_SIZE),
+  );
+  private readonly _showMoreFindingsCommand = command<void>(() =>
+    this._findingLimit.update((limit) => limit + FINDING_PAGE_SIZE),
+  );
+  private readonly _approveCommand = command<void>(() => void this.onExecuteApproveCommand());
+  private readonly _discardCommand = command<void>(() => void this.onExecuteDiscardCommand());
 
   // #endregion
 
@@ -80,6 +133,8 @@ export class ReviewViewPresenter {
    * Constructs a new instance of the `ReviewViewPresenter` class.
    */
   public constructor() {
+    super();
+
     // A run or another view may add to the list while it is open.
     effect(() => {
       this._runs.changes();
@@ -251,19 +306,111 @@ export class ReviewViewPresenter {
   public readonly line = computed(() => {
     const detail = this.detail.value();
 
-    return detail ? [detail.detail, this.whenOf(detail)].filter((part) => part).join(' · ') : '';
+    return detail
+      ? [detail.detail, describeReviewWhen(detail, this._now())].filter((part) => part).join(' · ')
+      : '';
   });
+
+  /**
+   * Gets the moment the list was read, against which its times are told.
+   *
+   * @readonly
+   */
+  public readonly now = this._now.asReadonly();
+
+  /**
+   * Gets the command that loads the list again.
+   *
+   * @readonly
+   */
+  public get reloadCommand(): Command<void> {
+    return this._reloadCommand;
+  }
+
+  /**
+   * Gets the command that reads the selected change set again.
+   *
+   * @readonly
+   */
+  public get reloadDetailCommand(): Command<void> {
+    return this._reloadDetailCommand;
+  }
+
+  /**
+   * Gets the command that selects a change set by its id.
+   *
+   * @readonly
+   */
+  public get selectCommand(): Command<string> {
+    return this._selectCommand;
+  }
+
+  /**
+   * Gets the command that shows the page of file previews a paginator reports.
+   *
+   * @readonly
+   */
+  public get setFilePageCommand(): Command<IReviewFilePage> {
+    return this._setFilePageCommand;
+  }
+
+  /**
+   * Gets the command that shows the next portion of pending summaries.
+   *
+   * @readonly
+   */
+  public get showMoreItemsCommand(): Command<void> {
+    return this._showMoreItemsCommand;
+  }
+
+  /**
+   * Gets the command that shows the next portion of findings without changing the write scope.
+   *
+   * @readonly
+   */
+  public get showMoreFindingsCommand(): Command<void> {
+    return this._showMoreFindingsCommand;
+  }
+
+  /**
+   * Gets the command that writes the selected change set: all of its files or none.
+   *
+   * @readonly
+   */
+  public get approveCommand(): Command<void> {
+    return this._approveCommand;
+  }
+
+  /**
+   * Gets the command that drops the selected change set. Nothing is written.
+   *
+   * @readonly
+   */
+  public get discardCommand(): Command<void> {
+    return this._discardCommand;
+  }
 
   // #endregion
 
   // #region Methods
 
   /**
+   * Loads the list when the view opens.
+   *
+   * @public
+   * @override
+   */
+  public override initialize(): void {
+    super.initialize();
+    void this.load();
+  }
+
+  /**
    * Loads the list and selects the newest change set.
    *
    * @returns When it is loaded.
    */
-  public async load(): Promise<void> {
+  private async load(): Promise<void> {
     await this._runs.connect();
     await this.reload();
     this._recovered.set(await this._api.request('changes.recovered', {}));
@@ -275,7 +422,7 @@ export class ReviewViewPresenter {
    * @param id The change set.
    * @returns When its diffs are loaded.
    */
-  public async select(id: string): Promise<void> {
+  private async select(id: string): Promise<void> {
     this._selectedId.set(id);
     this._filePage.set(0);
     this._findingLimit.set(FINDING_PAGE_SIZE);
@@ -288,7 +435,7 @@ export class ReviewViewPresenter {
    *
    * @param page The zero-based page selected by the paginator.
    */
-  public async setFilePage(page: number): Promise<void> {
+  private async setFilePage(page: number): Promise<void> {
     const count = this.detail.value()?.fileCount ?? 0;
     const last = Math.max(0, Math.ceil(count / FILE_PAGE_SIZE) - 1);
 
@@ -301,25 +448,11 @@ export class ReviewViewPresenter {
   }
 
   /**
-   * Shows the next portion of pending summaries.
-   */
-  public showMoreItems(): void {
-    this._listLimit.update((limit) => limit + LIST_PAGE_SIZE);
-  }
-
-  /**
-   * Shows the next portion of findings without changing the write scope.
-   */
-  public showMoreFindings(): void {
-    this._findingLimit.update((limit) => limit + FINDING_PAGE_SIZE);
-  }
-
-  /**
    * Writes the selected change set: all of its files or none. A file that changed since it was built fails with its name.
    *
    * @returns When it is done.
    */
-  public async approve(): Promise<void> {
+  private async onExecuteApproveCommand(): Promise<void> {
     const id = this._selectedId();
 
     if (!id || !this.canApply()) {
@@ -336,7 +469,7 @@ export class ReviewViewPresenter {
    *
    * @returns When it is done.
    */
-  public async discard(): Promise<void> {
+  private async onExecuteDiscardCommand(): Promise<void> {
     const id = this._selectedId();
 
     if (id && this.canDiscard()) {
@@ -345,38 +478,6 @@ export class ReviewViewPresenter {
         this._outcome.set(null);
       });
     }
-  }
-
-  /**
-   * Writes the name of a change set.
-   *
-   * @param item The change set.
-   * @returns The name.
-   */
-  public titleOf(item: ReviewItem): string {
-    return titleOf(item);
-  }
-
-  /**
-   * Writes where and when a change set came from.
-   *
-   * @param item The change set.
-   * @returns For example `shop · Desktop app · 2 min ago`.
-   */
-  public whenOf(item: ReviewItem): string {
-    return [item.projectName, surfaceName(item.surface), formatInstant(item.createdAt, this._now())]
-      .filter((part) => part !== null)
-      .join(' · ');
-  }
-
-  /**
-   * Writes how many files a change set holds.
-   *
-   * @param item The change set.
-   * @returns For example `2 files`.
-   */
-  public filesOf(item: ReviewItem): string {
-    return countOf(item.fileCount, 'file');
   }
 
   /**

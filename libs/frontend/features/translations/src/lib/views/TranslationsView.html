@@ -4,7 +4,7 @@
   <wortlaut-failure-state
     header="The catalogs could not be read"
     [message]="presenter.overview.error()"
-    (retry)="presenter.load()"
+    [presenterCommand]="{ retry: presenter.reloadCommand }"
   />
 } @else if (presenter.overview.value(); as overview) {
   <main class="translations">
@@ -21,7 +21,8 @@
               horizontalContentAlignment="left"
               [appearance]="namespace.isActive ? 'soft' : 'plain'"
               [label]="namespace.name"
-              (click)="presenter.pickNamespace(namespace.name)"
+              [presenterCommand]="{ click: presenter.pickNamespaceCommand }"
+              [presenterCommandParameter]="namespace.name"
             />
             <span class="note tree-count">{{ namespace.label }}</span>
           </li>
@@ -35,7 +36,7 @@
               appearance="plain"
               horizontalContentAlignment="left"
               [label]="more.label"
-              (click)="presenter.showMoreNamespaces()"
+              [presenterCommand]="{ click: presenter.showMoreNamespacesCommand }"
             />
             <span class="note tree-count">{{ more.count }}</span>
           </li>
@@ -65,22 +66,30 @@
             <mosaik-segment-item
               label="All"
               [isChecked]="presenter.filter() === 'all'"
-              (click)="presenter.pickFilter('all')"
+              [presenterCommand]="{ click: presenter.pickFilterCommand }"
+              [presenterCommandParameter]="'all'"
+              [presenterCommandStopPropagation]="false"
             />
             <mosaik-segment-item
               label="Duplicates"
               [isChecked]="presenter.filter() === 'duplicates'"
-              (click)="presenter.pickFilter('duplicates')"
+              [presenterCommand]="{ click: presenter.pickFilterCommand }"
+              [presenterCommandParameter]="'duplicates'"
+              [presenterCommandStopPropagation]="false"
             />
             <mosaik-segment-item
               label="Unused"
               [isChecked]="presenter.filter() === 'unused'"
-              (click)="presenter.pickFilter('unused')"
+              [presenterCommand]="{ click: presenter.pickFilterCommand }"
+              [presenterCommandParameter]="'unused'"
+              [presenterCommandStopPropagation]="false"
             />
             <mosaik-segment-item
               label="Placeholders"
               [isChecked]="presenter.filter() === 'placeholders'"
-              (click)="presenter.pickFilter('placeholders')"
+              [presenterCommand]="{ click: presenter.pickFilterCommand }"
+              [presenterCommandParameter]="'placeholders'"
+              [presenterCommandStopPropagation]="false"
             />
           </mosaik-segment>
           @if (presenter.targetLocales().length > 1) {
@@ -121,7 +130,7 @@
             size="small"
             icon="add"
             iconSize="small"
-            (click)="presenter.openAddLocale()"
+            [presenterCommand]="{ click: presenter.openAddLocaleCommand }"
           />
         </div>
 
@@ -139,7 +148,7 @@
           <wortlaut-failure-state
             header="The keys could not be read"
             [message]="presenter.keys.error()"
-            (retry)="presenter.keys.reload()"
+            [presenterCommand]="{ retry: presenter.reloadKeysCommand }"
           />
         } @else if (overview.keyCount === 0) {
           <div class="state-frame">
@@ -187,7 +196,8 @@
                     @for (row of presenter.rows(); track row.key) {
                       <mosaik-table-body-row
                         [isSelected]="row.isSelected"
-                        (click)="presenter.select(row.key)"
+                        [presenterCommand]="{ click: presenter.selectCommand }"
+                        [presenterCommandParameter]="row.key"
                       >
                         <mosaik-table-body-cell>
                           <div class="key-cell">
@@ -230,7 +240,7 @@
             [showCurrentPageReport]="true"
             currentPageReportTemplate="{first}–{last} of {totalRecords}"
             [disabled]="presenter.keys.status() === 'loading'"
-            (pageChanged)="presenter.pickPage($event.pageIndex)"
+            [presenterCommand]="{ pageChanged: presenter.pickPageCommand }"
           />
         }
       </section>
@@ -290,13 +300,13 @@
                   appearance="solid"
                   size="small"
                   [isBusy]="presenter.busy()"
-                  (click)="presenter.save()"
+                  [presenterCommand]="{ click: presenter.saveCommand }"
                 />
                 <mosaik-button
                   label="Revert"
                   appearance="plain"
                   size="small"
-                  (click)="presenter.revert()"
+                  [presenterCommand]="{ click: presenter.revertCommand }"
                 />
               </div>
             }
@@ -323,7 +333,7 @@
                   appearance="outline"
                   size="small"
                   [isBusy]="presenter.busy()"
-                  (click)="presenter.saveComment()"
+                  [presenterCommand]="{ click: presenter.saveCommentCommand }"
                 />
               </div>
             }
@@ -345,14 +355,14 @@
                     variant="primary"
                     appearance="solid"
                     size="small"
-                    (click)="presenter.applySuggestion()"
+                    [presenterCommand]="{ click: presenter.applySuggestionCommand }"
                   />
                   <mosaik-button
                     label="Discard"
                     variant="neutral"
                     appearance="outline"
                     size="small"
-                    (click)="presenter.discardSuggestion()"
+                    [presenterCommand]="{ click: presenter.discardSuggestionCommand }"
                   />
                 </div>
               } @else if (!presenter.target()) {
@@ -386,7 +396,7 @@
                   class="suggestion-action"
                   [label]="presenter.suggestLabel()"
                   [isBusy]="presenter.isSuggesting()"
-                  (click)="presenter.suggest()"
+                  [presenterCommand]="{ click: presenter.suggestCommand }"
                 />
                 @if (presenter.suggestError(); as error) {
                   <span role="alert" class="note suggestion-problem">{{ error }}</span>
@@ -405,7 +415,7 @@
           </div>
           <div class="detail-block">
             <div class="block-title">Used in</div>
-            @for (usage of presenter.usages(); track usage.file + usage.line) {
+            @for (usage of presenter.usages(); track `${usage.file}${usage.line}`) {
               <code class="small muted key-name">{{ usage.file }}:{{ usage.line }}</code>
             } @empty {
               <div class="muted">No usage found</div>
@@ -418,7 +428,7 @@
                   label="Show more"
                   appearance="plain"
                   size="small"
-                  (click)="presenter.showMoreUsages()"
+                  [presenterCommand]="{ click: presenter.showMoreUsagesCommand }"
                 />
               </div>
             }
@@ -429,39 +439,4 @@
       </aside>
     </mosaik-split>
   </main>
-
-  <mosaik-dialog
-    [hasBackdrop]="true"
-    [isOpen]="presenter.addingLocale()"
-    [pressEscapeToClose]="true"
-    (closed)="presenter.closeAddLocale()"
-  >
-    <mosaik-dialog-header slot="header"
-      ><mosaik-dialog-header-text text="Add a locale"
-    /></mosaik-dialog-header>
-    <mosaik-dialog-content slot="content">
-      <div class="dialog-body">
-        <span class="muted"
-          >Every catalog of the base locale gets a copy, as a change set. Every value reads as
-          identical to {{ presenter.baseName() }} until someone translates it.</span
-        >
-        <mosaik-textbox
-          label="Locale"
-          placeholder="For example fr or pt-BR"
-          [formField]="presenter.newLocaleForm.code"
-        />
-      </div>
-    </mosaik-dialog-content>
-    <mosaik-dialog-actions slot="actions">
-      <mosaik-button label="Cancel" appearance="plain" (click)="presenter.closeAddLocale()" />
-      <mosaik-button
-        label="Add locale"
-        variant="primary"
-        appearance="solid"
-        [disabled]="!presenter.canAddLocale()"
-        [isBusy]="presenter.busy()"
-        (click)="presenter.addLocale()"
-      />
-    </mosaik-dialog-actions>
-  </mosaik-dialog>
 }

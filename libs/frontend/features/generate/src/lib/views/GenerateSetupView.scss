@@ -175,12 +175,6 @@
   width: 100%;
 }
 
-.dialog-body {
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--mosaik-layout-space) * 1.5);
-}
-
 mosaik-textbox,
 mosaik-select {
   width: 100%;

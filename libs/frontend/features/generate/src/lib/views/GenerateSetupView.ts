@@ -1,6 +1,6 @@
 // #region Imports
 
-import { ChangeDetectionStrategy, Component, inject, type OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { FormFieldDirective } from '@pixel-brewery/mosaik-elements-angular/runtime';
 import { AnchorComponent } from '@pixel-brewery/mosaik-elements-angular/components/anchor';
 import { ButtonComponent } from '@pixel-brewery/mosaik-elements-angular/components/button';
@@ -13,13 +13,6 @@ import {
   ChoiceComponent,
   ChoiceGroupComponent,
 } from '@pixel-brewery/mosaik-elements-angular/components/choice';
-import {
-  DialogActionsComponent,
-  DialogComponent,
-  DialogContentComponent,
-  DialogHeaderComponent,
-  DialogHeaderTextComponent,
-} from '@pixel-brewery/mosaik-elements-angular/components/dialog';
 import { EmptyStateComponent } from '@pixel-brewery/mosaik-elements-angular/components/empty';
 import { ExpanderComponent } from '@pixel-brewery/mosaik-elements-angular/components/expander';
 import { MessageComponent } from '@pixel-brewery/mosaik-elements-angular/components/message';
@@ -35,7 +28,6 @@ import { SliderComponent } from '@pixel-brewery/mosaik-elements-angular/componen
 import { SplitComponent } from '@pixel-brewery/mosaik-elements-angular/components/split';
 import { TextBoxComponent } from '@pixel-brewery/mosaik-elements-angular/components/text-box';
 import { ToggleSwitchComponent } from '@pixel-brewery/mosaik-elements-angular/components/toggle-switch';
-import type { AiProvider } from '@pixel-brewery/wortlaut-contracts';
 import {
   CodexFileAccessNoticeComponent,
   FailureStateComponent,
@@ -44,6 +36,7 @@ import {
   LocaleLabelComponent,
   PaneSizeDirective,
 } from '@pixel-brewery/wortlaut-frontend-ui';
+import { CommandDirective, provideViewPresenter, View } from '@pixel-brewery/presenter-angular';
 import { GenerateSetupViewPresenter } from '../view-presenters/GenerateSetupViewPresenter';
 
 // #endregion
@@ -63,11 +56,7 @@ import { GenerateSetupViewPresenter } from '../view-presenters/GenerateSetupView
     ChoiceComponent,
     ChoiceGroupComponent,
     CodexFileAccessNoticeComponent,
-    DialogActionsComponent,
-    DialogComponent,
-    DialogContentComponent,
-    DialogHeaderComponent,
-    DialogHeaderTextComponent,
+    CommandDirective,
     EmptyStateComponent,
     ExpanderComponent,
     FailureStateComponent,
@@ -86,52 +75,9 @@ import { GenerateSetupViewPresenter } from '../view-presenters/GenerateSetupView
     TextBoxComponent,
     ToggleSwitchComponent,
   ],
-  providers: [GenerateSetupViewPresenter],
+  providers: [provideViewPresenter(GenerateSetupViewPresenter)],
   templateUrl: './GenerateSetupView.html',
   styleUrl: './GenerateSetupView.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class GenerateSetupView implements OnInit {
-  // #region Properties
-
-  /**
-   * Gets the presenter.
-   *
-   * @readonly
-   */
-  protected readonly presenter = inject(GenerateSetupViewPresenter);
-
-  // #endregion
-
-  // #region Methods
-
-  /**
-   * @public
-   * @override
-   */
-  public ngOnInit(): void {
-    void this.presenter.load();
-  }
-
-  /**
-   * Passes on the provider a choice stands for.
-   *
-   * @param id The provider.
-   */
-  protected pick(id: AiProvider['id']): void {
-    this.presenter.pickProvider(id);
-  }
-
-  /**
-   * Passes on the value of the slider.
-   *
-   * @param event What the slider says changed.
-   */
-  protected onTemperature(event: { newValue?: number }): void {
-    if (typeof event.newValue === 'number') {
-      this.presenter.setTemperature(event.newValue);
-    }
-  }
-
-  // #endregion
-}
+export class GenerateSetupView extends View<GenerateSetupViewPresenter> {}

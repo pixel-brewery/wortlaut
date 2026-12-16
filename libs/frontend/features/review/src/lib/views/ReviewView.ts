@@ -1,14 +1,6 @@
 // #region Imports
 
-import {
-  afterRenderEffect,
-  ChangeDetectionStrategy,
-  Component,
-  ElementRef,
-  inject,
-  type OnInit,
-  viewChild,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { BadgeComponent } from '@pixel-brewery/mosaik-elements-angular/components/badge';
 import { ButtonComponent } from '@pixel-brewery/mosaik-elements-angular/components/button';
 import {
@@ -31,6 +23,11 @@ import {
   PaneSizeDirective,
   WriteResultComponent,
 } from '@pixel-brewery/wortlaut-frontend-ui';
+import { CommandDirective, provideViewPresenter, View } from '@pixel-brewery/presenter-angular';
+import { ScrollToTopDirective } from '../directives/ScrollToTopDirective';
+import { ReviewFilesPipe } from '../pipes/ReviewFilesPipe';
+import { ReviewTitlePipe } from '../pipes/ReviewTitlePipe';
+import { ReviewWhenPipe } from '../pipes/ReviewWhenPipe';
 import { ReviewViewPresenter } from '../view-presenters/ReviewViewPresenter';
 
 // #endregion
@@ -46,6 +43,7 @@ import { ReviewViewPresenter } from '../view-presenters/ReviewViewPresenter';
     ButtonComponent,
     CardComponent,
     CardHeaderComponent,
+    CommandDirective,
     DryRunNoticeComponent,
     EmptyStateComponent,
     FailureStateComponent,
@@ -56,63 +54,16 @@ import { ReviewViewPresenter } from '../view-presenters/ReviewViewPresenter';
     PaneSizeDirective,
     MessageComponent,
     PaginatorComponent,
+    ReviewFilesPipe,
+    ReviewTitlePipe,
+    ReviewWhenPipe,
+    ScrollToTopDirective,
     SplitComponent,
     WriteResultComponent,
   ],
-  providers: [ReviewViewPresenter],
+  providers: [provideViewPresenter(ReviewViewPresenter)],
   templateUrl: './ReviewView.html',
   styleUrl: './ReviewView.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ReviewView implements OnInit {
-  // #region Fields
-
-  private readonly _fileScroller = viewChild<ElementRef<HTMLElement>>('fileScroller');
-
-  // #endregion
-
-  // #region Ctor
-
-  /**
-   * Opens each file page and change set at the beginning of its file list.
-   *
-   * @public
-   */
-  public constructor() {
-    afterRenderEffect(() => {
-      this.presenter.filePage();
-      this.presenter.selectedId();
-
-      const scroller = this._fileScroller()?.nativeElement;
-
-      if (scroller) {
-        scroller.scrollTop = 0;
-      }
-    });
-  }
-
-  // #endregion
-
-  // #region Properties
-
-  /**
-   * Gets the presenter.
-   *
-   * @readonly
-   */
-  protected readonly presenter = inject(ReviewViewPresenter);
-
-  // #endregion
-
-  // #region Methods
-
-  /**
-   * @public
-   * @override
-   */
-  public ngOnInit(): void {
-    void this.presenter.load();
-  }
-
-  // #endregion
-}
+export class ReviewView extends View<ReviewViewPresenter> {}

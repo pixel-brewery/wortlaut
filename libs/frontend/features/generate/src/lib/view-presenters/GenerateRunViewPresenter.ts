@@ -13,6 +13,8 @@ import {
   RunCenter,
   ShellSession,
 } from '@pixel-brewery/wortlaut-frontend-core';
+import type { IValueChange } from '@pixel-brewery/wortlaut-frontend-ui';
+import { type Command, command, ViewPresenter } from '@pixel-brewery/presenter-angular';
 
 // #endregion
 
@@ -75,7 +77,7 @@ export function describeStatus(run: Pick<GenerateRun, 'status' | 'failure'>): {
  * rows show and what the user is typing.
  */
 @Injectable()
-export class GenerateRunViewPresenter {
+export class GenerateRunViewPresenter extends ViewPresenter {
   // #region Fields
 
   private readonly _api = inject(DesktopApi);
@@ -108,6 +110,32 @@ export class GenerateRunViewPresenter {
   private _fetchAgain = false;
   private _destroyed = false;
   private _runId = '';
+  private readonly _reloadCommand = command<void>(() => void this.load());
+  private readonly _pauseCommand = command<void>(() => void this.act('generate.pause'));
+  private readonly _resumeCommand = command<void>(() => void this.act('generate.resume'));
+  private readonly _stopCommand = command<void>(() => void this.act('generate.stop'));
+  private readonly _againCommand = command<void>(() => void this.again());
+  private readonly _backToSetupCommand = command<void>(() => void this.backToSetup());
+  private readonly _pickLocaleCommand = command<string>((locale) => void this.pickLocale(locale));
+  private readonly _pickFilterCommand = command<GenerateRowFilter>((filter) =>
+    this.pickFilter(filter),
+  );
+  private readonly _showMoreCommand = command<void>(() =>
+    this._limit.update((limit) => limit + PAGE_SIZE),
+  );
+  private readonly _showMoreCellsCommand = command<void>(() =>
+    this._cellLimit.update((limit) => limit + PAGE_SIZE),
+  );
+  private readonly _editCommand = command<IValueChange<string>>((change) =>
+    this.onExecuteEditCommand(change),
+  );
+  private readonly _acceptCommand = command<Pick<GenerateRow, 'key' | 'accepted'>>(
+    (row) => void this.accept(row, true),
+  );
+  private readonly _rejectCommand = command<Pick<GenerateRow, 'key' | 'accepted'>>(
+    (row) => void this.accept(row, false),
+  );
+  private readonly _writeCommand = command<void>(() => void this.write());
 
   // #endregion
 
@@ -117,6 +145,8 @@ export class GenerateRunViewPresenter {
    * Constructs a new instance of the `GenerateRunViewPresenter` class.
    */
   public constructor() {
+    super();
+
     bindShortcuts({
       next: () => {
         if (this.attentionCount() > 0) {
@@ -467,46 +497,156 @@ export class GenerateRunViewPresenter {
       : 'It finished nothing that could be kept. Nothing was written to the target file.';
   });
 
+  /**
+   * Gets the command that reads the run again.
+   *
+   * @readonly
+   */
+  public get reloadCommand(): Command<void> {
+    return this._reloadCommand;
+  }
+
+  /**
+   * Gets the command that pauses the run: the chunk in flight finishes, and no new one starts.
+   *
+   * @readonly
+   */
+  public get pauseCommand(): Command<void> {
+    return this._pauseCommand;
+  }
+
+  /**
+   * Gets the command that goes on, after a pause or from the chunk that failed.
+   *
+   * @readonly
+   */
+  public get resumeCommand(): Command<void> {
+    return this._resumeCommand;
+  }
+
+  /**
+   * Gets the command that ends the run, and what it finished stays in the review.
+   *
+   * @readonly
+   */
+  public get stopCommand(): Command<void> {
+    return this._stopCommand;
+  }
+
+  /**
+   * Gets the command that starts a new run with the same setup.
+   *
+   * @readonly
+   */
+  public get againCommand(): Command<void> {
+    return this._againCommand;
+  }
+
+  /**
+   * Gets the command that goes back to the set up.
+   *
+   * @readonly
+   */
+  public get backToSetupCommand(): Command<void> {
+    return this._backToSetupCommand;
+  }
+
+  /**
+   * Gets the command that opens another locale of the run.
+   *
+   * @readonly
+   */
+  public get pickLocaleCommand(): Command<string> {
+    return this._pickLocaleCommand;
+  }
+
+  /**
+   * Gets the command that chooses which rows the review shows.
+   *
+   * @readonly
+   */
+  public get pickFilterCommand(): Command<GenerateRowFilter> {
+    return this._pickFilterCommand;
+  }
+
+  /**
+   * Gets the command that shows more rows.
+   *
+   * @readonly
+   */
+  public get showMoreCommand(): Command<void> {
+    return this._showMoreCommand;
+  }
+
+  /**
+   * Gets the command that displays the next chunk cells without changing the run's full progress.
+   *
+   * @readonly
+   */
+  public get showMoreCellsCommand(): Command<void> {
+    return this._showMoreCellsCommand;
+  }
+
+  /**
+   * Gets the command that takes what the user typed into the row of a key. Main validates it shortly after.
+   *
+   * @readonly
+   */
+  public get editCommand(): Command<IValueChange<string>> {
+    return this._editCommand;
+  }
+
+  /**
+   * Gets the command that accepts a row.
+   *
+   * @readonly
+   */
+  public get acceptCommand(): Command<Pick<GenerateRow, 'key' | 'accepted'>> {
+    return this._acceptCommand;
+  }
+
+  /**
+   * Gets the command that rejects a row.
+   *
+   * @readonly
+   */
+  public get rejectCommand(): Command<Pick<GenerateRow, 'key' | 'accepted'>> {
+    return this._rejectCommand;
+  }
+
+  /**
+   * Gets the command that writes the accepted rows of the open locale, as one change set.
+   *
+   * @readonly
+   */
+  public get writeCommand(): Command<void> {
+    return this._writeCommand;
+  }
+
   // #endregion
 
   // #region Methods
+
+  /**
+   * Loads the run when the view opens.
+   *
+   * @public
+   * @override
+   */
+  public override initialize(): void {
+    super.initialize();
+    void this.load();
+  }
 
   /**
    * Loads the run the route names. A run that is going on keeps going, whatever happened to this view.
    *
    * @returns When it is loaded.
    */
-  public async load(): Promise<void> {
+  private async load(): Promise<void> {
     this._runId = this._route.snapshot.paramMap.get('runId') ?? '';
     await this._center.connect();
     await this.fetch();
-  }
-
-  /**
-   * Pauses the run: the chunk in flight finishes, and no new one starts.
-   *
-   * @returns When main knows.
-   */
-  public pause(): Promise<void> {
-    return this.act('generate.pause');
-  }
-
-  /**
-   * Goes on, after a pause or from the chunk that failed.
-   *
-   * @returns When main knows.
-   */
-  public resume(): Promise<void> {
-    return this.act('generate.resume');
-  }
-
-  /**
-   * Ends the run, and what it finished stays in the review.
-   *
-   * @returns When main knows.
-   */
-  public stop(): Promise<void> {
-    return this.act('generate.stop');
   }
 
   /**
@@ -514,7 +654,7 @@ export class GenerateRunViewPresenter {
    *
    * @returns When its view is open.
    */
-  public async again(): Promise<void> {
+  private async again(): Promise<void> {
     if (this._busy()) {
       return;
     }
@@ -550,7 +690,7 @@ export class GenerateRunViewPresenter {
    *
    * @returns When it is open.
    */
-  public async backToSetup(): Promise<void> {
+  private async backToSetup(): Promise<void> {
     if (await this.flushEdits(this._runId)) {
       await this._router.navigate(['/generate']);
     }
@@ -562,7 +702,7 @@ export class GenerateRunViewPresenter {
    * @param locale The locale.
    * @returns When it is loaded.
    */
-  public async pickLocale(locale: string): Promise<void> {
+  private async pickLocale(locale: string): Promise<void> {
     this._locale.set(locale);
     this._limit.set(PAGE_SIZE);
     this._cellLimit.set(PAGE_SIZE);
@@ -574,25 +714,20 @@ export class GenerateRunViewPresenter {
    *
    * @param filter The filter.
    */
-  public pickFilter(filter: GenerateRowFilter): void {
+  private pickFilter(filter: GenerateRowFilter): void {
     this._filter.set(filter);
     this._limit.set(PAGE_SIZE);
   }
 
   /**
-   * Shows more rows.
-   */
-  public showMore(): void {
-    this._limit.update((limit) => limit + PAGE_SIZE);
-  }
-
-  /**
-   * Displays the next chunk cells without changing the run's full progress.
+   * Takes what the user typed into a row. A value that is no text changes nothing.
    *
-   * @public
+   * @param change The key of the row and the value of its field.
    */
-  public showMoreCells(): void {
-    this._cellLimit.update((limit) => limit + PAGE_SIZE);
+  private onExecuteEditCommand(change: IValueChange<string>): void {
+    if (typeof change.value === 'string') {
+      this.edit(change.key, change.value);
+    }
   }
 
   /**
@@ -601,7 +736,7 @@ export class GenerateRunViewPresenter {
    * @param key The key.
    * @param value The value.
    */
-  public edit(key: string, value: string): void {
+  private edit(key: string, value: string): void {
     const run = this._run();
 
     if (!run) {
@@ -635,7 +770,7 @@ export class GenerateRunViewPresenter {
    * @param accepted The new value.
    * @returns When main knows.
    */
-  public async accept(
+  private async accept(
     row: Pick<GenerateRow, 'key' | 'accepted'>,
     accepted: boolean,
   ): Promise<void> {
@@ -651,7 +786,7 @@ export class GenerateRunViewPresenter {
    *
    * @returns When it is done.
    */
-  public async write(): Promise<void> {
+  private async write(): Promise<void> {
     const run = this._run();
 
     if (!run || this._busy() || this.writeBlocker() !== null) {

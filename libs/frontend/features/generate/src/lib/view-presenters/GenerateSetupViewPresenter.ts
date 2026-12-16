@@ -1,6 +1,7 @@
 // #region Imports
 
 import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { form } from '@angular/forms/signals';
 import { Router } from '@angular/router';
 import type {
@@ -24,6 +25,8 @@ import {
   RunCenter,
   ShellSession,
 } from '@pixel-brewery/wortlaut-frontend-core';
+import { type Command, command, ViewPresenter } from '@pixel-brewery/presenter-angular';
+import { GenerateAddLocaleDialog } from '../services/GenerateAddLocaleDialog';
 
 // #endregion
 
@@ -38,14 +41,21 @@ const REFRESH_DELAY_MS = 200;
 const SAMPLE_SIZE = 10;
 
 /**
- * What a locale tag looks like.
- */
-const LOCALE_TAG = /^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*$/;
-
-/**
  * Which keys a run translates, as the view offers it.
  */
 export type GenerateKeyChoice = 'all' | 'new' | 'missing' | 'namespace' | 'keys';
+
+/**
+ * What the temperature slider reports when it moved.
+ */
+export interface IGenerateTemperatureChange {
+  /**
+   * Gets the value of the slider, in tenths.
+   *
+   * @readonly
+   */
+  readonly newValue?: number;
+}
 
 /**
  * Says how far a target locale is.
@@ -75,7 +85,7 @@ export function describeTarget(
  * would take, because the engine owns selection, estimate, prompt and the command line.
  */
 @Injectable()
-export class GenerateSetupViewPresenter {
+export class GenerateSetupViewPresenter extends ViewPresenter {
   // #region Fields
 
   private readonly _api = inject(DesktopApi);
@@ -83,6 +93,8 @@ export class GenerateSetupViewPresenter {
   private readonly _center = inject(RunCenter);
   private readonly _router = inject(Router);
   private readonly _handoff = inject(AiHandoff);
+  private readonly _destroyRef = inject(DestroyRef);
+  private readonly _addLocaleDialog = inject(GenerateAddLocaleDialog);
   private readonly _targets = signal<ReadonlySet<string>>(new Set());
   private readonly _addedTargets = signal<ReadonlyArray<string>>([]);
   private readonly _choice = signal<GenerateKeyChoice>('all');
@@ -97,12 +109,34 @@ export class GenerateSetupViewPresenter {
     instructions: '',
     namespace: '',
     model: '',
-    newLocale: '',
   });
-  private readonly _addingLocale = signal(false);
   private readonly _message = signal<string | null>(null);
   private readonly _busy = signal(false);
   private _timer: ReturnType<typeof setTimeout> | null = null;
+  private readonly _reloadCommand = command<void>(() => void this.load());
+  private readonly _openRunCommand = command<string>((runId) => void this.openRun(runId));
+  private readonly _checkTargetCommand = command<string>((code) => this.setTarget(code, true));
+  private readonly _uncheckTargetCommand = command<string>((code) => this.setTarget(code, false));
+  private readonly _openAddLocaleCommand = command<void>(() =>
+    this.onExecuteOpenAddLocaleCommand(),
+  );
+  private readonly _pickChoiceCommand = command<GenerateKeyChoice>((choice) =>
+    this.pickChoice(choice),
+  );
+  private readonly _clearSeededKeysCommand = command<void>(() => this.clearSeededKeys());
+  private readonly _pickProviderCommand = command<GenerateInput['provider']>((provider) =>
+    this._provider.set(provider),
+  );
+  private readonly _setTemperatureCommand = command<IGenerateTemperatureChange>((change) =>
+    this.onExecuteSetTemperatureCommand(change),
+  );
+  private readonly _enableReviewCommand = command<void>(() => this._review.set(true));
+  private readonly _disableReviewCommand = command<void>(() => this._review.set(false));
+  private readonly _enableProtectCommand = command<void>(() => this._protect.set(true));
+  private readonly _disableProtectCommand = command<void>(() => this._protect.set(false));
+  private readonly _copySameAsCommand = command<void>(() => void this.copySameAs());
+  private readonly _startCommand = command<void>(() => void this.start());
+  private readonly _testFirstCommand = command<void>(() => void this.testFirst());
 
   // #endregion
 
@@ -112,6 +146,8 @@ export class GenerateSetupViewPresenter {
    * Constructs a new instance of the `GenerateSetupViewPresenter` class.
    */
   public constructor() {
+    super();
+
     bindShortcuts({ run: () => this.start() });
 
     // Every control updates the line, the estimate and the prompt.
@@ -133,7 +169,7 @@ export class GenerateSetupViewPresenter {
         }
       });
     });
-    inject(DestroyRef).onDestroy(() => {
+    this._destroyRef.onDestroy(() => {
       if (this._timer) {
         clearTimeout(this._timer);
       }
@@ -427,22 +463,6 @@ export class GenerateSetupViewPresenter {
   public readonly dryRun = this._shell.dryRun;
 
   /**
-   * Gets whether the dialog of a new locale is open.
-   *
-   * @readonly
-   */
-  public readonly addingLocale = this._addingLocale.asReadonly();
-
-  /**
-   * Gets whether the new locale reads as one.
-   *
-   * @readonly
-   */
-  public readonly canAddLocale = computed(
-    () => LOCALE_TAG.test(this._model().newLocale.trim()) && !this._busy(),
-  );
-
-  /**
    * Gets why the last action failed.
    *
    * @readonly
@@ -490,16 +510,171 @@ export class GenerateSetupViewPresenter {
     };
   });
 
+  /**
+   * Gets the command that loads the view again.
+   *
+   * @readonly
+   */
+  public get reloadCommand(): Command<void> {
+    return this._reloadCommand;
+  }
+
+  /**
+   * Gets the command that opens a run by its id.
+   *
+   * @readonly
+   */
+  public get openRunCommand(): Command<string> {
+    return this._openRunCommand;
+  }
+
+  /**
+   * Gets the command that turns a target locale on.
+   *
+   * @readonly
+   */
+  public get checkTargetCommand(): Command<string> {
+    return this._checkTargetCommand;
+  }
+
+  /**
+   * Gets the command that turns a target locale off.
+   *
+   * @readonly
+   */
+  public get uncheckTargetCommand(): Command<string> {
+    return this._uncheckTargetCommand;
+  }
+
+  /**
+   * Gets the command that opens the dialog of a new locale.
+   *
+   * @readonly
+   */
+  public get openAddLocaleCommand(): Command<void> {
+    return this._openAddLocaleCommand;
+  }
+
+  /**
+   * Gets the command that chooses which keys a run translates.
+   *
+   * @readonly
+   */
+  public get pickChoiceCommand(): Command<GenerateKeyChoice> {
+    return this._pickChoiceCommand;
+  }
+
+  /**
+   * Gets the command that forgets the keys a finding handed over.
+   *
+   * @readonly
+   */
+  public get clearSeededKeysCommand(): Command<void> {
+    return this._clearSeededKeysCommand;
+  }
+
+  /**
+   * Gets the command that chooses a provider.
+   *
+   * @readonly
+   */
+  public get pickProviderCommand(): Command<GenerateInput['provider']> {
+    return this._pickProviderCommand;
+  }
+
+  /**
+   * Gets the command that sets the temperature from the slider, which counts in tenths.
+   *
+   * @readonly
+   */
+  public get setTemperatureCommand(): Command<IGenerateTemperatureChange> {
+    return this._setTemperatureCommand;
+  }
+
+  /**
+   * Gets the command that makes a run wait for a review.
+   *
+   * @readonly
+   */
+  public get enableReviewCommand(): Command<void> {
+    return this._enableReviewCommand;
+  }
+
+  /**
+   * Gets the command that lets a run write without a review.
+   *
+   * @readonly
+   */
+  public get disableReviewCommand(): Command<void> {
+    return this._disableReviewCommand;
+  }
+
+  /**
+   * Gets the command that keeps a flagged row from being accepted.
+   *
+   * @readonly
+   */
+  public get enableProtectCommand(): Command<void> {
+    return this._enableProtectCommand;
+  }
+
+  /**
+   * Gets the command that lets a flagged row be accepted.
+   *
+   * @readonly
+   */
+  public get disableProtectCommand(): Command<void> {
+    return this._disableProtectCommand;
+  }
+
+  /**
+   * Gets the command that puts the whole command line on the clipboard.
+   *
+   * @readonly
+   */
+  public get copySameAsCommand(): Command<void> {
+    return this._copySameAsCommand;
+  }
+
+  /**
+   * Gets the command that starts the run.
+   *
+   * @readonly
+   */
+  public get startCommand(): Command<void> {
+    return this._startCommand;
+  }
+
+  /**
+   * Gets the command that goes to the test lab with this setup.
+   *
+   * @readonly
+   */
+  public get testFirstCommand(): Command<void> {
+    return this._testFirstCommand;
+  }
+
   // #endregion
 
   // #region Methods
+
+  /**
+   * Loads the view when it opens.
+   *
+   * @public
+   * @override
+   */
+  public override initialize(): void {
+    super.initialize();
+    void this.load();
+  }
 
   /**
    * Loads the view, with what another screen handed over.
    *
    * @returns When it is loaded.
    */
-  public async load(): Promise<void> {
+  private async load(): Promise<void> {
     const seed = this._handoff.takeGenerate();
 
     await Promise.all([this.overview.reload(), this.providers.reload()]);
@@ -526,7 +701,7 @@ export class GenerateSetupViewPresenter {
    * @param code The locale.
    * @param isChecked The new value.
    */
-  public setTarget(code: string, isChecked: boolean): void {
+  private setTarget(code: string, isChecked: boolean): void {
     this._targets.update((targets) => {
       const next = new Set(targets);
 
@@ -545,7 +720,7 @@ export class GenerateSetupViewPresenter {
    *
    * @param choice The choice.
    */
-  public pickChoice(choice: GenerateKeyChoice): void {
+  private pickChoice(choice: GenerateKeyChoice): void {
     this._choice.set(choice);
 
     if (choice === 'namespace' && !this._model().namespace) {
@@ -558,72 +733,42 @@ export class GenerateSetupViewPresenter {
   /**
    * Forgets the keys a finding handed over.
    */
-  public clearSeededKeys(): void {
+  private clearSeededKeys(): void {
     this._keys.set(null);
     this._choice.set('all');
   }
 
   /**
-   * Chooses a provider.
+   * Sets the temperature from the slider, which counts in tenths. A change without a value changes nothing.
    *
-   * @param provider The provider.
+   * @param change What the slider says changed.
    */
-  public pickProvider(provider: GenerateInput['provider']): void {
-    this._provider.set(provider);
+  private onExecuteSetTemperatureCommand(change: IGenerateTemperatureChange): void {
+    if (typeof change.newValue === 'number') {
+      this._temperature.set(Math.round(change.newValue) / 10);
+    }
   }
 
   /**
-   * Sets the temperature from the slider, which counts in tenths.
+   * Opens the dialog of a new locale. It stays open until the locale is added, and the view closes it with itself.
+   */
+  private onExecuteOpenAddLocaleCommand(): void {
+    this._addLocaleDialog
+      .open({ busy: this.busy, add: (locale) => this.addLocale(locale) })
+      .pipe(takeUntilDestroyed(this._destroyRef))
+      .subscribe();
+  }
+
+  /**
+   * Adds a validated locale to the project, as a change set, and to this run. When it fails, the view says why and the
+   * dialog stays open.
    *
-   * @param tenths The value of the slider.
+   * @param locale The locale tag, trimmed.
+   * @returns Whether it was added, so the dialog closes.
    */
-  public setTemperature(tenths: number): void {
-    this._temperature.set(Math.round(tenths) / 10);
-  }
-
-  /**
-   * Sets whether a run waits for a review.
-   *
-   * @param review The new value.
-   */
-  public setReview(review: boolean): void {
-    this._review.set(review);
-  }
-
-  /**
-   * Sets whether a flagged row may not be accepted.
-   *
-   * @param protect The new value.
-   */
-  public setProtect(protect: boolean): void {
-    this._protect.set(protect);
-  }
-
-  /**
-   * Opens the dialog of a new locale.
-   */
-  public openAddLocale(): void {
-    this._model.update((model) => ({ ...model, newLocale: '' }));
-    this._addingLocale.set(true);
-  }
-
-  /**
-   * Closes the dialog of a new locale.
-   */
-  public closeAddLocale(): void {
-    this._addingLocale.set(false);
-  }
-
-  /**
-   * Adds a validated locale to the project, as a change set, and to this run.
-   *
-   * @returns When it is done.
-   */
-  public async addLocale(): Promise<void> {
-    const locale = this._model().newLocale.trim();
-
-    if (!this.canAddLocale()) {
-      return;
+  private async addLocale(locale: string): Promise<boolean> {
+    if (this._busy()) {
+      return false;
     }
 
     this._busy.set(true);
@@ -637,9 +782,12 @@ export class GenerateSetupViewPresenter {
       }
 
       this.setTarget(locale, true);
-      this._addingLocale.set(false);
+
+      return true;
     } catch (error) {
       this._message.set(error instanceof Error ? error.message : String(error));
+
+      return false;
     } finally {
       this._busy.set(false);
     }
@@ -650,7 +798,7 @@ export class GenerateSetupViewPresenter {
    *
    * @returns When it is there.
    */
-  public async copySameAs(): Promise<void> {
+  private async copySameAs(): Promise<void> {
     const command = this.sameAs.value()?.command;
 
     if (command) {
@@ -663,7 +811,7 @@ export class GenerateSetupViewPresenter {
    *
    * @returns When the view of the run is open.
    */
-  public async start(): Promise<void> {
+  private async start(): Promise<void> {
     const input = this.draft();
 
     if (!input || !this.canStart()) {
@@ -693,7 +841,7 @@ export class GenerateSetupViewPresenter {
    *
    * @returns When it is open.
    */
-  public async testFirst(): Promise<void> {
+  private async testFirst(): Promise<void> {
     const input = this.draft();
 
     if (input) {
@@ -708,7 +856,7 @@ export class GenerateSetupViewPresenter {
    * @param runId The run.
    * @returns When it is open.
    */
-  public async openRun(runId: string): Promise<void> {
+  private async openRun(runId: string): Promise<void> {
     await this._router.navigate(['/generate/runs', runId]);
   }
 

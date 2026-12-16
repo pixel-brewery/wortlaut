@@ -9,9 +9,27 @@ import type {
 } from '@pixel-brewery/wortlaut-contracts';
 import { AiHandoff, DesktopApi, ShellSession } from '@pixel-brewery/wortlaut-frontend-core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { of } from 'rxjs';
+import type { IGenerateAddLocaleDialogData } from '../contracts/IGenerateAddLocaleDialogData';
+import { GenerateAddLocaleDialog } from '../services/GenerateAddLocaleDialog';
 import { describeTarget, GenerateSetupViewPresenter } from './GenerateSetupViewPresenter';
 
 // #endregion
+
+vi.mock('../services/GenerateAddLocaleDialog', () => ({
+  GenerateAddLocaleDialog: class {},
+}));
+
+/**
+ * Lets the asynchronous work a command started settle.
+ */
+async function settle(): Promise<void> {
+  if (vi.isFakeTimers()) {
+    await vi.advanceTimersByTimeAsync(0);
+  } else {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
 
 const PROVIDERS: Array<AiProvider> = [
   {
@@ -129,9 +147,14 @@ function setUp(overview = OVERVIEW) {
     }
   });
 
+  const dialogs = {
+    open: vi.fn((_data: IGenerateAddLocaleDialogData) => of<string | null>(null)),
+  };
+
   TestBed.configureTestingModule({
     providers: [
       GenerateSetupViewPresenter,
+      { provide: GenerateAddLocaleDialog, useValue: dialogs },
       { provide: DesktopApi, useValue: { request, onEvent: () => () => undefined } },
       { provide: Router, useValue: { navigate } },
     ],
@@ -143,6 +166,7 @@ function setUp(overview = OVERVIEW) {
     handoff: TestBed.inject(AiHandoff),
     request,
     navigate,
+    dialogs,
   };
 }
 
@@ -153,7 +177,8 @@ async function loaded() {
   const context = setUp();
 
   await context.session.refresh();
-  await context.presenter.load();
+  context.presenter.initialize();
+  await settle();
   TestBed.tick();
 
   return context;
@@ -228,18 +253,18 @@ describe('GenerateSetupViewPresenter', () => {
     const { presenter } = await loaded();
 
     // act & assert
-    presenter.setTarget('de', false);
+    presenter.uncheckTargetCommand.execute('de');
     expect(presenter.blocker()).toBe('Choose a target locale.');
     expect(presenter.canStart()).toBe(false);
 
-    presenter.setTarget('de', true);
-    presenter.pickProvider('claude-code');
+    presenter.checkTargetCommand.execute('de');
+    presenter.pickProviderCommand.execute('claude-code');
     expect(presenter.blocker()).toContain('Claude Code is not set up: Not signed in');
 
-    presenter.pickProvider('codex');
+    presenter.pickProviderCommand.execute('codex');
     expect(presenter.blocker()).toContain('Not installed');
 
-    presenter.pickProvider('opencode');
+    presenter.pickProviderCommand.execute('opencode');
     expect(presenter.blocker()).toBeNull();
   });
 
@@ -262,12 +287,13 @@ describe('GenerateSetupViewPresenter', () => {
     // arrange
     const { presenter, request, navigate } = await loaded();
 
-    presenter.pickProvider('opencode');
-    presenter.pickChoice('namespace');
+    presenter.pickProviderCommand.execute('opencode');
+    presenter.pickChoiceCommand.execute('namespace');
     TestBed.tick();
 
     // act
-    await presenter.start();
+    presenter.startCommand.execute();
+    await settle();
 
     // assert
     expect(request).toHaveBeenCalledWith('run.start', {
@@ -294,8 +320,10 @@ describe('GenerateSetupViewPresenter', () => {
     context.handoff.offerGenerate({ keys: ['loc.a', 'loc.b'] });
 
     // act
-    await context.presenter.load();
-    await context.presenter.start();
+    context.presenter.initialize();
+    await settle();
+    context.presenter.startCommand.execute();
+    await settle();
 
     // assert
     expect(context.presenter.seededKeys()).toBe(2);
@@ -312,7 +340,8 @@ describe('GenerateSetupViewPresenter', () => {
     const { presenter, handoff, navigate } = await loaded();
 
     // act
-    await presenter.testFirst();
+    presenter.testFirstCommand.execute();
+    await settle();
 
     // assert
     expect(handoff.takeTest()).toMatchObject({
@@ -322,19 +351,25 @@ describe('GenerateSetupViewPresenter', () => {
     expect(navigate).toHaveBeenCalledWith(['/test-lab/translation']);
   });
 
-  it('adds a validated locale as a change set, and selects it', async () => {
+  it('opens the dialog of a new locale, adds the locale as a change set, and selects it', async () => {
     // arrange
-    const { presenter, request } = await loaded();
-
-    presenter.openAddLocale();
+    const { presenter, request, dialogs } = await loaded();
 
     // act
-    presenter.form.newLocale().value.set('not a locale');
-    expect(presenter.canAddLocale()).toBe(false);
-    presenter.form.newLocale().value.set('pt-BR');
-    await presenter.addLocale();
+    presenter.openAddLocaleCommand.execute();
 
     // assert
+    expect(dialogs.open).toHaveBeenCalledTimes(1);
+
+    const data = dialogs.open.mock.calls[0][0];
+
+    expect(data.busy()).toBe(false);
+
+    // act
+    const added = await data.add('pt-BR');
+
+    // assert
+    expect(added).toBe(true);
     expect(request).toHaveBeenCalledWith('generate.addLocale', {
       projectId: 'p1',
       locale: 'pt-BR',
@@ -344,6 +379,60 @@ describe('GenerateSetupViewPresenter', () => {
       state: 'New locale',
       isChecked: true,
     });
-    expect(presenter.addingLocale()).toBe(false);
+    expect(presenter.busy()).toBe(false);
+  });
+
+  it('keeps the dialog of a new locale open when the locale fails, and says why', async () => {
+    // arrange
+    const { presenter, request, dialogs } = await loaded();
+
+    presenter.openAddLocaleCommand.execute();
+    request.mockImplementationOnce(() => Promise.reject(new Error('Not a project locale.')));
+
+    // act
+    const added = await dialogs.open.mock.calls[0][0].add('fr');
+
+    // assert
+    expect(added).toBe(false);
+    expect(presenter.message()).toBe('Not a project locale.');
+    expect(presenter.busy()).toBe(false);
+  });
+
+  it('sets the temperature in tenths from the slider and ignores a change without a value', async () => {
+    // arrange
+    const { presenter } = await loaded();
+
+    // act
+    presenter.setTemperatureCommand.execute({ newValue: 6 });
+
+    // assert
+    expect(presenter.temperatureText()).toBe('0.6');
+
+    // act
+    presenter.setTemperatureCommand.execute({});
+
+    // assert
+    expect(presenter.temperatureText()).toBe('0.6');
+  });
+
+  it('turns review and placeholder protection on and off', async () => {
+    // arrange
+    const { presenter } = await loaded();
+
+    // act
+    presenter.disableReviewCommand.execute();
+    presenter.disableProtectCommand.execute();
+
+    // assert
+    expect(presenter.review()).toBe(false);
+    expect(presenter.protect()).toBe(false);
+
+    // act
+    presenter.enableReviewCommand.execute();
+    presenter.enableProtectCommand.execute();
+
+    // assert
+    expect(presenter.review()).toBe(true);
+    expect(presenter.protect()).toBe(true);
   });
 });

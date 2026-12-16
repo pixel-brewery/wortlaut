@@ -9,6 +9,17 @@ import { describeStatus, GenerateRunViewPresenter } from './GenerateRunViewPrese
 
 // #endregion
 
+/**
+ * Lets the asynchronous work a command started settle.
+ */
+async function settle(): Promise<void> {
+  if (vi.isFakeTimers()) {
+    await vi.advanceTimersByTimeAsync(0);
+  } else {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
 const RUN: GenerateRun = {
   runId: 'run1',
   projectId: 'p1',
@@ -191,7 +202,8 @@ async function loaded(run: GenerateRun = RUN, dryRun = true) {
   const context = setUp(run, dryRun);
 
   await context.session.refresh();
-  await context.presenter.load();
+  context.presenter.initialize();
+  await settle();
 
   return context;
 }
@@ -270,7 +282,7 @@ describe('GenerateRunViewPresenter', () => {
     const { presenter, request } = await loaded();
 
     // act
-    presenter.pickFilter('attention');
+    presenter.pickFilterCommand.execute('attention');
 
     // assert
     expect(presenter.rows().map((row) => row.key)).toEqual(['loc.b']);
@@ -281,7 +293,8 @@ describe('GenerateRunViewPresenter', () => {
       ['German', false],
     ]);
 
-    await presenter.pickLocale('de');
+    presenter.pickLocaleCommand.execute('de');
+    await settle();
     expect(request).toHaveBeenLastCalledWith('generate.get', { runId: 'run1', locale: 'de' });
   });
 
@@ -316,15 +329,15 @@ describe('GenerateRunViewPresenter', () => {
     expect(presenter.hasMoreRows()).toBe(true);
 
     // act
-    presenter.pickFilter('attention');
+    presenter.pickFilterCommand.execute('attention');
 
     // assert
     expect(presenter.rows().map((row) => row.key)).toEqual(['loc.0', 'loc.1']);
     expect(presenter.hasMoreRows()).toBe(false);
 
     // act
-    presenter.showMore();
-    presenter.pickFilter('all');
+    presenter.showMoreCommand.execute();
+    presenter.pickFilterCommand.execute('all');
 
     // assert
     expect(presenter.rows()).toHaveLength(200);
@@ -375,7 +388,7 @@ describe('GenerateRunViewPresenter', () => {
     });
 
     // act
-    presenter.showMoreCells();
+    presenter.showMoreCellsCommand.execute();
 
     // assert
     expect(presenter.cells()).toHaveLength(400);
@@ -385,7 +398,8 @@ describe('GenerateRunViewPresenter', () => {
 
     // act
     change({ ...run, locale: 'de' });
-    await presenter.pickLocale('de');
+    presenter.pickLocaleCommand.execute('de');
+    await settle();
 
     // assert
     expect(presenter.cells()).toHaveLength(200);
@@ -417,7 +431,8 @@ describe('GenerateRunViewPresenter', () => {
     // act
     expect(presenter.writeBlocker()).toBeNull();
     expect(presenter.writeLabel()).toBe('Write 1 accepted');
-    await presenter.write();
+    presenter.writeCommand.execute();
+    await settle();
 
     // assert
     expect(request).toHaveBeenCalledWith('generate.write', { runId: 'run1', locale: 'fr' });
@@ -431,7 +446,8 @@ describe('GenerateRunViewPresenter', () => {
     request.mockImplementationOnce(() => Promise.reject(new Error('lang.fr.json changed')));
 
     // act
-    await presenter.write();
+    presenter.writeCommand.execute();
+    await settle();
 
     // assert
     expect(presenter.message()).toBe('lang.fr.json changed');
@@ -443,9 +459,12 @@ describe('GenerateRunViewPresenter', () => {
     const { presenter, request } = await loaded();
 
     // act
-    await presenter.pause();
-    await presenter.resume();
-    await presenter.stop();
+    presenter.pauseCommand.execute();
+    await settle();
+    presenter.resumeCommand.execute();
+    await settle();
+    presenter.stopCommand.execute();
+    await settle();
 
     // assert
     expect(request).toHaveBeenCalledWith('generate.pause', { runId: 'run1' });
@@ -458,7 +477,7 @@ describe('GenerateRunViewPresenter', () => {
     const { presenter, request } = await loaded();
 
     // act
-    presenter.edit('loc.b', 'Deux {0}');
+    presenter.editCommand.execute({ key: 'loc.b', value: 'Deux {0}' });
 
     // assert
     expect(presenter.rows()[1].value).toBe('Deux {0}');
@@ -478,9 +497,10 @@ describe('GenerateRunViewPresenter', () => {
     const { presenter, request, change } = await loaded();
 
     // act
-    presenter.edit('loc.a', 'Un modifié');
+    presenter.editCommand.execute({ key: 'loc.a', value: 'Un modifié' });
     change({ ...RUN, locale: 'de', rows: [{ ...RUN.rows[0], value: 'Eins' }] });
-    await presenter.pickLocale('de');
+    presenter.pickLocaleCommand.execute('de');
+    await settle();
 
     // assert
     expect(presenter.rows()[0].value).toBe('Eins');
@@ -503,11 +523,12 @@ describe('GenerateRunViewPresenter', () => {
     request.mockImplementation((method, payload) =>
       method === 'generate.setRow' ? first.promise : respond(method, payload),
     );
-    presenter.edit('loc.a', 'Un modifié');
+    presenter.editCommand.execute({ key: 'loc.a', value: 'Un modifié' });
     await vi.advanceTimersByTimeAsync(250);
     change({ ...RUN, locale: 'de', rows: [{ ...RUN.rows[0], value: 'Eins' }] });
-    await presenter.pickLocale('de');
-    presenter.edit('loc.a', 'Ein neuer Entwurf');
+    presenter.pickLocaleCommand.execute('de');
+    await settle();
+    presenter.editCommand.execute({ key: 'loc.a', value: 'Ein neuer Entwurf' });
 
     // act
     first.resolve({ ...RUN.rows[0], value: 'Un modifié' });
@@ -542,10 +563,11 @@ describe('GenerateRunViewPresenter', () => {
 
       return respond(method, payload);
     });
-    presenter.edit('loc.a', 'Previous run draft');
+    presenter.editCommand.execute({ key: 'loc.a', value: 'Previous run draft' });
 
     // act
-    await presenter.again();
+    presenter.againCommand.execute();
+    await settle();
     await vi.advanceTimersByTimeAsync(250);
 
     // assert
@@ -572,12 +594,11 @@ describe('GenerateRunViewPresenter', () => {
     request.mockImplementation((method, payload) =>
       method === 'generate.setRow' ? saved.promise : respond(method, payload),
     );
-    presenter.edit('loc.a', 'Latest translation');
+    presenter.editCommand.execute({ key: 'loc.a', value: 'Latest translation' });
 
     // act
-    const writing = presenter.write();
-
-    await presenter.write();
+    presenter.writeCommand.execute();
+    presenter.writeCommand.execute();
     await vi.advanceTimersByTimeAsync(0);
 
     // assert
@@ -592,7 +613,7 @@ describe('GenerateRunViewPresenter', () => {
     // act
     change({ ...RUN, rows: [{ ...RUN.rows[0], value: 'Latest translation' }] });
     saved.resolve({ ...RUN.rows[0], value: 'Latest translation' });
-    await writing;
+    await settle();
     await vi.advanceTimersByTimeAsync(250);
 
     // assert
@@ -617,11 +638,11 @@ describe('GenerateRunViewPresenter', () => {
           : second.promise
         : respond(method, payload),
     );
-    presenter.edit('loc.a', 'First draft');
+    presenter.editCommand.execute({ key: 'loc.a', value: 'First draft' });
     await vi.advanceTimersByTimeAsync(250);
-    presenter.edit('loc.a', 'Latest draft');
+    presenter.editCommand.execute({ key: 'loc.a', value: 'Latest draft' });
     await vi.advanceTimersByTimeAsync(250);
-    const writing = presenter.write();
+    presenter.writeCommand.execute();
 
     // assert
     expect(sent).toBe(1);
@@ -640,7 +661,7 @@ describe('GenerateRunViewPresenter', () => {
     // act
     change({ ...RUN, rows: [{ ...RUN.rows[0], value: 'Latest draft' }] });
     second.resolve({ ...RUN.rows[0], value: 'Latest draft' });
-    await writing;
+    await settle();
 
     // assert
     expect(
@@ -664,10 +685,11 @@ describe('GenerateRunViewPresenter', () => {
         ? Promise.reject(new Error('The edit could not be saved'))
         : respond(method, payload),
     );
-    presenter.edit('loc.a', 'Retained draft');
+    presenter.editCommand.execute({ key: 'loc.a', value: 'Retained draft' });
 
     // act
-    await presenter.write();
+    presenter.writeCommand.execute();
+    await settle();
 
     // assert
     expect(request.mock.calls.some(([method]) => method === 'generate.write')).toBe(false);
@@ -678,7 +700,8 @@ describe('GenerateRunViewPresenter', () => {
     // act
     request.mockImplementation(respond);
     change({ ...RUN, rows: [{ ...RUN.rows[0], value: 'Retained draft' }] });
-    await presenter.write();
+    presenter.writeCommand.execute();
+    await settle();
 
     // assert
     expect(request.mock.calls.filter(([method]) => method === 'generate.setRow')).toHaveLength(2);
@@ -690,7 +713,7 @@ describe('GenerateRunViewPresenter', () => {
     vi.useFakeTimers();
     const { presenter, request } = await loaded();
 
-    presenter.edit('loc.a', 'Leaving draft');
+    presenter.editCommand.execute({ key: 'loc.a', value: 'Leaving draft' });
 
     // act
     TestBed.resetTestingModule();
@@ -710,8 +733,10 @@ describe('GenerateRunViewPresenter', () => {
     const { presenter, request } = await loaded();
 
     // act
-    await presenter.accept(RUN.rows[0], true);
-    await presenter.accept(RUN.rows[0], false);
+    presenter.acceptCommand.execute(RUN.rows[0]);
+    await settle();
+    presenter.rejectCommand.execute(RUN.rows[0]);
+    await settle();
 
     // assert
     expect(request.mock.calls.filter(([method]) => method === 'generate.setRow')).toEqual([
@@ -724,7 +749,8 @@ describe('GenerateRunViewPresenter', () => {
     const { presenter, navigate } = await loaded();
 
     // act
-    await presenter.again();
+    presenter.againCommand.execute();
+    await settle();
 
     // assert
     expect(navigate).toHaveBeenCalledWith(['/generate/runs', 'run2']);
@@ -741,7 +767,8 @@ describe('GenerateRunViewPresenter', () => {
     );
 
     // act
-    await context.presenter.load();
+    context.presenter.initialize();
+    await settle();
 
     // assert
     expect(context.presenter.error()).toContain('no longer held');

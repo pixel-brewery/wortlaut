@@ -13,7 +13,8 @@
           label="Open the last run"
           variant="neutral"
           appearance="outline"
-          (click)="presenter.openRun(runId)"
+          [presenterCommand]="{ click: presenter.openRunCommand }"
+          [presenterCommandParameter]="runId"
         />
       }
     </div>
@@ -24,7 +25,7 @@
       <wortlaut-failure-state
         header="This project could not be read"
         [message]="presenter.overview.error()"
-        (retry)="presenter.load()"
+        [presenterCommand]="{ retry: presenter.reloadCommand }"
       />
     } @else if (presenter.overview.value(); as overview) {
       @if (presenter.activeRunId(); as runId) {
@@ -40,7 +41,8 @@
             size="small"
             variant="neutral"
             appearance="outline"
-            (click)="presenter.openRun(runId)"
+            [presenterCommand]="{ click: presenter.openRunCommand }"
+            [presenterCommandParameter]="runId"
           />
         </div>
       }
@@ -85,8 +87,11 @@
                             [label]="target.name"
                             [isCheckable]="true"
                             [isChecked]="target.isChecked"
-                            (checked)="presenter.setTarget(target.code, true)"
-                            (unchecked)="presenter.setTarget(target.code, false)"
+                            [presenterCommand]="{
+                              checked: presenter.checkTargetCommand,
+                              unchecked: presenter.uncheckTargetCommand,
+                            }"
+                            [presenterCommandParameter]="target.code"
                           />
                           <span class="note">{{ target.state }}</span>
                         </div>
@@ -99,7 +104,7 @@
                         iconSize="small"
                         size="small"
                         appearance="plain"
-                        (click)="presenter.openAddLocale()"
+                        [presenterCommand]="{ click: presenter.openAddLocaleCommand }"
                       />
                     </div>
                   </div>
@@ -110,22 +115,30 @@
                         <mosaik-segment-item
                           label="All keys"
                           [isChecked]="presenter.choice() === 'all'"
-                          (click)="presenter.pickChoice('all')"
+                          [presenterCommand]="{ click: presenter.pickChoiceCommand }"
+                          [presenterCommandParameter]="'all'"
+                          [presenterCommandStopPropagation]="false"
                         />
                         <mosaik-segment-item
                           label="Only new"
                           [isChecked]="presenter.choice() === 'new'"
-                          (click)="presenter.pickChoice('new')"
+                          [presenterCommand]="{ click: presenter.pickChoiceCommand }"
+                          [presenterCommandParameter]="'new'"
+                          [presenterCommandStopPropagation]="false"
                         />
                         <mosaik-segment-item
                           label="Only missing"
                           [isChecked]="presenter.choice() === 'missing'"
-                          (click)="presenter.pickChoice('missing')"
+                          [presenterCommand]="{ click: presenter.pickChoiceCommand }"
+                          [presenterCommandParameter]="'missing'"
+                          [presenterCommandStopPropagation]="false"
                         />
                         <mosaik-segment-item
                           label="Namespace"
                           [isChecked]="presenter.choice() === 'namespace'"
-                          (click)="presenter.pickChoice('namespace')"
+                          [presenterCommand]="{ click: presenter.pickChoiceCommand }"
+                          [presenterCommandParameter]="'namespace'"
+                          [presenterCommandStopPropagation]="false"
                         />
                       </mosaik-segment>
                       @if (presenter.choice() === 'namespace') {
@@ -137,7 +150,7 @@
                           @for (namespace of overview.namespaces; track namespace.path) {
                             <mosaik-select-item
                               [value]="namespace.path"
-                              [label]="namespace.path + ' (' + namespace.count + ')'"
+                              [label]="`${namespace.path} (${namespace.count})`"
                             />
                           }
                         </mosaik-select>
@@ -145,9 +158,9 @@
                       @if (presenter.choice() === 'keys') {
                         <div>
                           <mosaik-chip
-                            [label]="presenter.seededKeys() + ' keys from Analyze'"
+                            [label]="`${presenter.seededKeys()} keys from Analyze`"
                             [closeable]="true"
-                            (closed)="presenter.clearSeededKeys()"
+                            [presenterCommand]="{ closed: presenter.clearSeededKeysCommand }"
                           />
                         </div>
                       }
@@ -184,7 +197,8 @@
                         [additional]="choice.state2"
                         [value]="choice.id"
                         [isChecked]="choice.isChecked"
-                        (click)="pick(choice.id)"
+                        [presenterCommand]="{ click: presenter.pickProviderCommand }"
+                        [presenterCommandParameter]="choice.id"
                       />
                     }
                   </mosaik-choice-group>
@@ -217,7 +231,9 @@
                           [max]="10"
                           [step]="1"
                           [value]="presenter.temperature() * 10"
-                          (rangeValueChanged)="onTemperature($event)"
+                          [presenterCommand]="{
+                            rangeValueChanged: presenter.setTemperatureCommand,
+                          }"
                         />
                       </div>
                     }
@@ -285,8 +301,10 @@
                     <mosaik-toggle-switch
                       aria-label="Review before writing"
                       [isChecked]="presenter.review()"
-                      (checked)="presenter.setReview(true)"
-                      (unchecked)="presenter.setReview(false)"
+                      [presenterCommand]="{
+                        checked: presenter.enableReviewCommand,
+                        unchecked: presenter.disableReviewCommand,
+                      }"
                     />
                   </div>
                   <div class="safety-row">
@@ -299,8 +317,10 @@
                     <mosaik-toggle-switch
                       aria-label="Protect placeholders"
                       [isChecked]="presenter.protect()"
-                      (checked)="presenter.setProtect(true)"
-                      (unchecked)="presenter.setProtect(false)"
+                      [presenterCommand]="{
+                        checked: presenter.enableProtectCommand,
+                        unchecked: presenter.disableProtectCommand,
+                      }"
                     />
                   </div>
                 </div>
@@ -314,7 +334,7 @@
                         variant="neutral"
                         appearance="outline"
                         size="small"
-                        (click)="presenter.copySameAs()"
+                        [presenterCommand]="{ click: presenter.copySameAsCommand }"
                       />
                     }
                   }
@@ -334,7 +354,7 @@
                   fit="width"
                   [disabled]="!presenter.canStart()"
                   [isBusy]="presenter.busy()"
-                  (click)="presenter.start()"
+                  [presenterCommand]="{ click: presenter.startCommand }"
                 />
                 <mosaik-button
                   test-id="generate-test-first"
@@ -343,7 +363,7 @@
                   appearance="outline"
                   fit="width"
                   [disabled]="presenter.blocker() !== null"
-                  (click)="presenter.testFirst()"
+                  [presenterCommand]="{ click: presenter.testFirstCommand }"
                 />
                 @if (presenter.blocker(); as blocker) {
                   <span class="note">{{ blocker }}</span>
@@ -353,41 +373,6 @@
           </aside>
         </mosaik-split>
       }
-
-      <mosaik-dialog
-        [hasBackdrop]="true"
-        [isOpen]="presenter.addingLocale()"
-        [pressEscapeToClose]="true"
-        (closed)="presenter.closeAddLocale()"
-      >
-        <mosaik-dialog-header slot="header"
-          ><mosaik-dialog-header-text text="Add a locale"
-        /></mosaik-dialog-header>
-        <mosaik-dialog-content slot="content">
-          <div class="dialog-body">
-            <span class="muted"
-              >The project lists it as a target, as a change set. Its catalog comes with the first
-              translations you write.</span
-            >
-            <mosaik-textbox
-              label="Locale"
-              placeholder="For example fr or pt-BR"
-              [formField]="presenter.form.newLocale"
-            />
-          </div>
-        </mosaik-dialog-content>
-        <mosaik-dialog-actions slot="actions">
-          <mosaik-button label="Cancel" appearance="plain" (click)="presenter.closeAddLocale()" />
-          <mosaik-button
-            label="Add locale"
-            variant="primary"
-            appearance="solid"
-            [disabled]="!presenter.canAddLocale()"
-            [isBusy]="presenter.busy()"
-            (click)="presenter.addLocale()"
-          />
-        </mosaik-dialog-actions>
-      </mosaik-dialog>
     }
   </main>
 </div>

@@ -218,17 +218,6 @@ mosaik-table-body-row {
   align-self: flex-start;
 }
 
-.dialog-body {
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--mosaik-layout-space) * 2);
-  min-width: 360px;
-}
-
-.dialog-body mosaik-textbox {
-  width: 100%;
-}
-
 .suggestion-value {
   white-space: normal;
   overflow-wrap: anywhere;

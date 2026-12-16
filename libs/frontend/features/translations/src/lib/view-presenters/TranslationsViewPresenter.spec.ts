@@ -14,9 +14,26 @@ import type {
 import { DesktopApi, ShellSession } from '@pixel-brewery/wortlaut-frontend-core';
 import { of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ITranslationsAddLocaleDialogData } from '../contracts/ITranslationsAddLocaleDialogData';
+import { TranslationsAddLocaleDialog } from '../services/TranslationsAddLocaleDialog';
 import { flagsOf, TranslationsViewPresenter } from './TranslationsViewPresenter';
 
 // #endregion
+
+vi.mock('../services/TranslationsAddLocaleDialog', () => ({
+  TranslationsAddLocaleDialog: class {},
+}));
+
+/**
+ * Lets the asynchronous work a command started settle.
+ */
+async function settle(): Promise<void> {
+  if (vi.isFakeTimers()) {
+    await vi.advanceTimersByTimeAsync(0);
+  } else {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
 
 const OVERVIEW: CatalogOverview = {
   prefix: 'loc',
@@ -123,11 +140,15 @@ function setUp(
   });
 
   const parameters = convertToParamMap(query);
+  const dialogs = {
+    open: vi.fn((_data: ITranslationsAddLocaleDialogData) => of<string | null>(null)),
+  };
 
   TestBed.configureTestingModule({
     providers: [
       TranslationsViewPresenter,
       { provide: DesktopApi, useValue: { request } },
+      { provide: TranslationsAddLocaleDialog, useValue: dialogs },
       {
         provide: ActivatedRoute,
         useValue: { snapshot: { queryParamMap: parameters }, queryParamMap: of(parameters) },
@@ -139,6 +160,7 @@ function setUp(
     presenter: TestBed.inject(TranslationsViewPresenter),
     session: TestBed.inject(ShellSession),
     request,
+    dialogs,
   };
 }
 
@@ -152,7 +174,8 @@ async function loaded(
   const context = setUp(save, detail, readKeys, overview, query);
 
   await context.session.refresh();
-  await context.presenter.load();
+  context.presenter.initialize();
+  await settle();
   await vi.waitFor(() => {
     TestBed.tick();
 
@@ -205,7 +228,7 @@ describe('TranslationsViewPresenter', () => {
     expect(presenter.moreNamespaces()).toEqual({ label: '2 more', count: '4' });
 
     // act
-    presenter.showMoreNamespaces();
+    presenter.showMoreNamespacesCommand.execute();
 
     // assert
     expect(presenter.namespaces()).toHaveLength(15);
@@ -225,7 +248,7 @@ describe('TranslationsViewPresenter', () => {
     expect(presenter.isDirty()).toBe(true);
 
     // act
-    presenter.revert();
+    presenter.revertCommand.execute();
 
     // assert
     expect(presenter.isDirty()).toBe(false);
@@ -238,7 +261,8 @@ describe('TranslationsViewPresenter', () => {
     presenter.editorForm.value().value.set('Servus');
 
     // act
-    await presenter.save();
+    presenter.saveCommand.execute();
+    await settle();
 
     // assert
     expect(request).toHaveBeenCalledWith('catalog.setValue', {
@@ -251,25 +275,43 @@ describe('TranslationsViewPresenter', () => {
     expect(presenter.isDirty()).toBe(false);
   });
 
-  it('asks for a locale tag before it adds a locale', async () => {
+  it('opens the dialog of a new locale and adds the locale it reports as a change set', async () => {
     // arrange
-    const { presenter, request } = await loaded();
-
-    presenter.openAddLocale();
+    const { presenter, request, dialogs } = await loaded();
 
     // act
-    presenter.newLocaleForm.code().value.set('not a tag');
+    presenter.openAddLocaleCommand.execute();
 
     // assert
-    expect(presenter.canAddLocale()).toBe(false);
+    expect(dialogs.open).toHaveBeenCalledTimes(1);
+
+    const data = dialogs.open.mock.calls[0][0];
+
+    expect(data.baseName()).toBe('English');
+    expect(data.busy()).toBe(false);
 
     // act
-    presenter.newLocaleForm.code().value.set('pt-BR');
-    await presenter.addLocale();
+    const closes = await data.add('pt-BR');
 
     // assert
+    expect(closes).toBe(true);
     expect(request).toHaveBeenCalledWith('catalog.addLocale', { projectId: 'p1', locale: 'pt-BR' });
-    expect(presenter.addingLocale()).toBe(false);
+    expect(presenter.outcome()?.state).toBe('pending');
+  });
+
+  it('closes the dialog after a failed locale and says why on the view', async () => {
+    // arrange
+    const { presenter, request, dialogs } = await loaded();
+
+    presenter.openAddLocaleCommand.execute();
+    request.mockImplementationOnce(() => Promise.reject(new Error('No base catalog.')));
+
+    // act
+    const closes = await dialogs.open.mock.calls[0][0].add('fr');
+
+    // assert
+    expect(closes).toBe(true);
+    expect(presenter.message()).toBe('No base catalog.');
   });
 
   it('suggests a value with the unsaved comment, and it stays a proposal until it is applied', async () => {
@@ -279,7 +321,8 @@ describe('TranslationsViewPresenter', () => {
     presenter.editorForm.comment().value.set('On the greeting screen');
 
     // act
-    await presenter.suggest();
+    presenter.suggestCommand.execute();
+    await settle();
 
     // assert
     expect(request).toHaveBeenCalledWith('ai.suggestValue', {
@@ -299,25 +342,28 @@ describe('TranslationsViewPresenter', () => {
     // arrange
     const { presenter, request } = await loaded();
 
-    await presenter.suggest();
+    presenter.suggestCommand.execute();
+    await settle();
 
     // act
-    presenter.applySuggestion();
+    presenter.applySuggestionCommand.execute();
 
     // assert
     expect(presenter.editorForm.value().value()).toBe('Bonjour {0}');
     expect(presenter.isDirty()).toBe(true);
     expect(request.mock.calls.map(([method]) => method)).not.toContain('catalog.setValue');
 
-    await presenter.suggest();
-    presenter.discardSuggestion();
+    presenter.suggestCommand.execute();
+    await settle();
+    presenter.discardSuggestionCommand.execute();
     expect(presenter.suggestion()).toBeNull();
   });
 
   it('discards a proposal when the target locale changes', async () => {
     const { presenter } = await loaded();
 
-    await presenter.suggest();
+    presenter.suggestCommand.execute();
+    await settle();
 
     presenter.targetForm.code().value.set('it');
     TestBed.tick();
@@ -334,7 +380,7 @@ describe('TranslationsViewPresenter', () => {
     });
 
     request.mockImplementationOnce(() => response);
-    const suggesting = presenter.suggest();
+    presenter.suggestCommand.execute();
 
     presenter.targetForm.code().value.set('it');
     TestBed.tick();
@@ -342,7 +388,7 @@ describe('TranslationsViewPresenter', () => {
     expect(request).toHaveBeenCalledWith('ai.cancel', { requestId: expect.any(String) });
 
     finish({ value: 'Hallo', providerName: 'OpenAI', problem: null });
-    await suggesting;
+    await settle();
 
     expect(presenter.suggestion()).toBeNull();
   });
@@ -355,7 +401,8 @@ describe('TranslationsViewPresenter', () => {
       presenter.editorForm.value().value.set('Servus');
       presenter.editorForm.comment().value.set('Unsaved context');
 
-      await presenter.save();
+      presenter.saveCommand.execute();
+      await settle();
 
       expect(presenter.editorForm.comment().value()).toBe('Unsaved context');
       expect(presenter.isCommentDirty()).toBe(true);
@@ -370,7 +417,8 @@ describe('TranslationsViewPresenter', () => {
       presenter.editorForm.value().value.set('Servus');
       presenter.editorForm.comment().value.set('Updated context');
 
-      await presenter.saveComment();
+      presenter.saveCommentCommand.execute();
+      await settle();
 
       expect(presenter.editorForm.value().value()).toBe('Servus');
       expect(presenter.isDirty()).toBe(true);
@@ -386,11 +434,11 @@ describe('TranslationsViewPresenter', () => {
 
     presenter.editorForm.value().value.set('First draft');
     request.mockImplementationOnce(() => response);
-    const saving = presenter.save();
+    presenter.saveCommand.execute();
 
     presenter.editorForm.value().value.set('Newer draft');
     finish({ state: 'pending', changeSetId: 'c1', runId: 'r1', files: ['lang.de.json'] });
-    await saving;
+    await settle();
 
     expect(presenter.editorForm.value().value()).toBe('Newer draft');
     expect(presenter.isDirty()).toBe(true);
@@ -406,16 +454,19 @@ describe('TranslationsViewPresenter', () => {
 
       expect(presenter.selectedKey()).toBe('loc.fromSearch');
 
-      await presenter.select('loc.chosen');
+      presenter.selectCommand.execute('loc.chosen');
+      await settle();
       presenter.editorForm.value().value.set('Submitted value');
       presenter.editorForm.comment().value.set('Submitted context');
 
       if (field === 'value') {
         detail.target = 'Submitted value';
-        await presenter.save();
+        presenter.saveCommand.execute();
+        await settle();
       } else {
         detail.comment = 'Submitted context';
-        await presenter.saveComment();
+        presenter.saveCommentCommand.execute();
+        await settle();
       }
 
       expect(presenter.selectedKey()).toBe('loc.chosen');
@@ -446,7 +497,7 @@ describe('TranslationsViewPresenter', () => {
       presenter.editorForm.comment().value.set('Submitted context');
       request.mockImplementationOnce(() => response);
 
-      const saving = field === 'value' ? presenter.save() : presenter.saveComment();
+      (field === 'value' ? presenter.saveCommand : presenter.saveCommentCommand).execute();
 
       presenter.editorForm.value().value.set('Newer value');
       presenter.editorForm.comment().value.set('Newer context');
@@ -458,7 +509,7 @@ describe('TranslationsViewPresenter', () => {
       }
 
       finish({ state: 'applied', changeSetId: 'c1', runId: 'r1', files: ['lang.de.json'] });
-      await saving;
+      await settle();
 
       expect(presenter.selectedKey()).toBe('loc.fromSearch');
       expect(presenter.outcome()?.state).toBe('applied');
@@ -474,7 +525,7 @@ describe('TranslationsViewPresenter', () => {
     const selected = presenter.selectedKey();
 
     presenter.editorForm.value().value.set('Unsaved value');
-    presenter.pickPage(25);
+    presenter.pickPageCommand.execute({ pageIndex: 25 });
 
     await vi.waitFor(() => {
       TestBed.tick();
@@ -489,7 +540,7 @@ describe('TranslationsViewPresenter', () => {
     expect(presenter.selectedKey()).toBe(selected);
     expect(presenter.editorForm.value().value()).toBe('Unsaved value');
 
-    presenter.pickPage(65);
+    presenter.pickPageCommand.execute({ pageIndex: 65 });
 
     await vi.waitFor(() => {
       TestBed.tick();
@@ -509,7 +560,7 @@ describe('TranslationsViewPresenter', () => {
     async (changed) => {
       const { presenter, request } = await loaded('pending', DETAIL, catalogPage, LARGE_OVERVIEW);
 
-      presenter.pickPage(25);
+      presenter.pickPageCommand.execute({ pageIndex: 25 });
 
       await vi.waitFor(() => {
         TestBed.tick();
@@ -523,10 +574,10 @@ describe('TranslationsViewPresenter', () => {
           presenter.searchForm.text().value.set('k');
           break;
         case 'namespace':
-          presenter.pickNamespace('k00000');
+          presenter.pickNamespaceCommand.execute('k00000');
           break;
         case 'filter':
-          presenter.pickFilter('unused');
+          presenter.pickFilterCommand.execute('unused');
           break;
         case 'locale':
           presenter.targetForm.code().value.set('it');
@@ -557,7 +608,7 @@ describe('TranslationsViewPresenter', () => {
       LARGE_OVERVIEW,
     );
 
-    presenter.pickPage(65);
+    presenter.pickPageCommand.execute({ pageIndex: 65 });
 
     await vi.waitFor(() => {
       TestBed.tick();
@@ -591,7 +642,7 @@ describe('TranslationsViewPresenter', () => {
     };
     const { presenter } = await loaded('pending', DETAIL, () => ({ ...KEYS, total: 80 }), overview);
 
-    presenter.showMoreNamespaces();
+    presenter.showMoreNamespacesCommand.execute();
 
     expect(presenter.namespaces()).toHaveLength(26);
     expect(presenter.moreNamespaces()).toEqual({ label: '14 more', count: '28' });
@@ -610,12 +661,13 @@ describe('TranslationsViewPresenter', () => {
     expect(presenter.usages()).toHaveLength(50);
     expect(presenter.moreUsages()).toBe(73);
 
-    presenter.showMoreUsages();
+    presenter.showMoreUsagesCommand.execute();
 
     expect(presenter.usages()).toHaveLength(100);
     expect(presenter.moreUsages()).toBe(23);
 
-    await presenter.select('loc.other');
+    presenter.selectCommand.execute('loc.other');
+    await settle();
 
     expect(presenter.usages()).toHaveLength(50);
     expect(presenter.moreUsages()).toBe(73);

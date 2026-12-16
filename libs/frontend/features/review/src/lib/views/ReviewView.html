@@ -28,18 +28,19 @@
           <wortlaut-failure-state
             header="The change sets could not be read"
             [message]="presenter.list.error()"
-            (retry)="presenter.load()"
+            [presenterCommand]="{ retry: presenter.reloadCommand }"
           />
         } @else if (presenter.list.value()?.length) {
           <mosaik-list>
             @for (item of presenter.items(); track item.id) {
               <mosaik-list-item
                 [isSelected]="item.id === presenter.selectedId()"
-                (click)="presenter.select(item.id)"
+                [presenterCommand]="{ click: presenter.selectCommand }"
+                [presenterCommandParameter]="item.id"
               >
                 <div class="item">
                   <span class="item-head">
-                    <span class="strong">{{ presenter.titleOf(item) }}</span>
+                    <span class="strong">{{ item | reviewTitle }}</span>
                     @if (item.conflicts.length > 0) {
                       <mosaik-badge label="Changed on disk" variant="danger" appearance="soft" />
                     } @else if (item.partial) {
@@ -48,14 +49,14 @@
                       <mosaik-badge
                         appearance="soft"
                         variant="neutral"
-                        [label]="presenter.filesOf(item)"
+                        [label]="item | reviewFiles"
                       />
                     }
                   </span>
                   @if (item.detail) {
                     <span class="note">{{ item.detail }}</span>
                   }
-                  <span class="note">{{ presenter.whenOf(item) }}</span>
+                  <span class="note">{{ item | reviewWhen: presenter.now() }}</span>
                 </div>
               </mosaik-list-item>
             }
@@ -66,7 +67,7 @@
               appearance="plain"
               size="small"
               test-id="review-more-items"
-              (click)="presenter.showMoreItems()"
+              [presenterCommand]="{ click: presenter.showMoreItemsCommand }"
             />
           }
         }
@@ -93,7 +94,7 @@
         <wortlaut-failure-state
           header="This change set could not be read"
           [message]="presenter.detail.error()"
-          (retry)="presenter.detail.reload()"
+          [presenterCommand]="{ retry: presenter.reloadDetailCommand }"
         />
       } @else if (presenter.detail.value(); as detail) {
         <div class="details-head">
@@ -107,7 +108,7 @@
               variant="neutral"
               appearance="outline"
               [disabled]="!presenter.canDiscard()"
-              (click)="presenter.discard()"
+              [presenterCommand]="{ click: presenter.discardCommand }"
             />
             <mosaik-button
               label="Approve and write"
@@ -115,12 +116,15 @@
               appearance="solid"
               [disabled]="!presenter.canApply()"
               [isBusy]="presenter.busy()"
-              (click)="presenter.approve()"
+              [presenterCommand]="{ click: presenter.approveCommand }"
             />
           </div>
         </div>
 
-        <div #fileScroller class="page-content page-content-scroll detail-body">
+        <div
+          class="page-content page-content-scroll detail-body"
+          [wortlautScrollToTop]="`${presenter.selectedId()}:${presenter.filePage()}`"
+        >
           <wortlaut-dry-run-notice
             text="This change set stays in this list until you turn off dry run in the title bar."
           />
@@ -129,10 +133,7 @@
             <mosaik-message
               variant="danger"
               header="Files changed since this was built"
-              [content]="
-                detail.conflicts.join(', ') +
-                ' changed, so this change set cannot be written. Discard it and run the command again.'
-              "
+              [content]="`${detail.conflicts.join(', ')} changed, so this change set cannot be written. Discard it and run the command again.`"
             />
           }
           @if (detail.partial) {
@@ -151,7 +152,7 @@
               appearance="plain"
               size="small"
               test-id="review-more-findings"
-              (click)="presenter.showMoreFindings()"
+              [presenterCommand]="{ click: presenter.showMoreFindingsCommand }"
             />
           }
 
@@ -190,7 +191,7 @@
             [showCurrentPageReport]="true"
             currentPageReportTemplate="Files {first}–{last} of {totalRecords}"
             [disabled]="presenter.detail.status() === 'loading'"
-            (pageChanged)="presenter.setFilePage($event.page)"
+            [presenterCommand]="{ pageChanged: presenter.setFilePageCommand }"
           />
         }
       }
