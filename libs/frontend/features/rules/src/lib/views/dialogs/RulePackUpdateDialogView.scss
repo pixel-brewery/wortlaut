@@ -1,0 +1,18 @@
+.review {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--mosaik-layout-space) * 2);
+}
+
+.source-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: calc(var(--mosaik-layout-space) * 1.5);
+}
+
+.source-row {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--mosaik-layout-space) / 4);
+  min-width: 0;
+}

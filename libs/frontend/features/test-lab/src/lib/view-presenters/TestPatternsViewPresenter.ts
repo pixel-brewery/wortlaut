@@ -11,6 +11,7 @@ import {
   formatCount,
   ShellSession,
 } from '@pixel-brewery/wortlaut-frontend-core';
+import { type Command, command, ViewPresenter } from '@pixel-brewery/presenter-angular';
 
 // #endregion
 
@@ -42,7 +43,7 @@ const SYNTAX = [
  * and nothing is written: the Add buttons only prepare a change in Analyze.
  */
 @Injectable()
-export class TestPatternsViewPresenter {
+export class TestPatternsViewPresenter extends ViewPresenter {
   // #region Fields
 
   private readonly _api = inject(DesktopApi);
@@ -53,6 +54,13 @@ export class TestPatternsViewPresenter {
   private readonly _list = signal<PatternList>('usedKeys');
   private readonly _proposal = signal<string | null>(null);
   private readonly _limit = signal(PAGE_SIZE);
+  private readonly _reloadCommand = command<void>(() => void this.result.reload());
+  private readonly _useExampleCommand = command<string>((pattern) => this._model.set({ pattern }));
+  private readonly _setListCommand = command<PatternList>((list) => this._list.set(list));
+  private readonly _showMoreKeysCommand = command<void>(() =>
+    this._limit.update((limit) => limit + PAGE_SIZE),
+  );
+  private readonly _addCommand = command<PatternList>((list) => void this.add(list));
 
   // #endregion
 
@@ -62,6 +70,8 @@ export class TestPatternsViewPresenter {
    * Constructs a new instance of the `TestPatternsViewPresenter` class.
    */
   public constructor() {
+    super();
+
     const seed = this._handoff.takePattern();
 
     if (seed) {
@@ -207,35 +217,64 @@ export class TestPatternsViewPresenter {
     () => this._model().pattern.length > 0 && this.error() === null,
   );
 
+  /**
+   * Gets the command that reads the keys again.
+   *
+   * @readonly
+   */
+  public get reloadCommand(): Command<void> {
+    return this._reloadCommand;
+  }
+
+  /**
+   * Gets the command that fills the field with an example.
+   *
+   * @readonly
+   */
+  public get useExampleCommand(): Command<string> {
+    return this._useExampleCommand;
+  }
+
+  /**
+   * Gets the command that sets the list the pattern is tested for.
+   *
+   * @readonly
+   */
+  public get setListCommand(): Command<PatternList> {
+    return this._setListCommand;
+  }
+
+  /**
+   * Gets the command that displays the next page while preserving the result's full match count.
+   *
+   * @readonly
+   */
+  public get showMoreKeysCommand(): Command<void> {
+    return this._showMoreKeysCommand;
+  }
+
+  /**
+   * Gets the command that prepares the change in Analyze. Nothing is written here.
+   *
+   * @readonly
+   */
+  public get addCommand(): Command<PatternList> {
+    return this._addCommand;
+  }
+
   // #endregion
 
   // #region Methods
 
   /**
-   * Fills the field with an example.
-   *
-   * @param pattern The example.
-   */
-  public useExample(pattern: string): void {
-    this._model.set({ pattern });
-  }
-
-  /**
-   * Sets the list the pattern is tested for.
-   *
-   * @param list The list.
-   */
-  public setList(list: PatternList): void {
-    this._list.set(list);
-  }
-
-  /**
-   * Displays the next page while preserving the result's full match count.
+   * Reads the keys when the view opens.
    *
    * @public
+   * @override
    */
-  public showMoreKeys(): void {
-    this._limit.update((limit) => limit + PAGE_SIZE);
+  public override initialize(): void {
+    super.initialize();
+    void this.result.reload();
   }
 
   /**
@@ -244,7 +283,7 @@ export class TestPatternsViewPresenter {
    * @param list The list.
    * @returns When Analyze is open.
    */
-  public async add(list: PatternList): Promise<void> {
+  private async add(list: PatternList): Promise<void> {
     await this._router.navigate(['/analyze'], {
       queryParams: { prepare: list, pattern: this._model().pattern },
     });

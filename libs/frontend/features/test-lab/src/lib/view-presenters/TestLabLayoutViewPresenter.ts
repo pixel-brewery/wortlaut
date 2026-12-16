@@ -3,6 +3,7 @@
 import { computed, inject, Injectable } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
+import { type Command, command, ViewPresenter } from '@pixel-brewery/presenter-angular';
 import { filter, map } from 'rxjs';
 
 // #endregion
@@ -35,7 +36,7 @@ const TABS = [
  * Owns the frame of the test lab: which tab is open.
  */
 @Injectable()
-export class TestLabLayoutViewPresenter {
+export class TestLabLayoutViewPresenter extends ViewPresenter {
   // #region Fields
 
   private readonly _router = inject(Router);
@@ -46,6 +47,7 @@ export class TestLabLayoutViewPresenter {
     ),
     { initialValue: this._router.url },
   );
+  private readonly _openCommand = command<string>((route) => void this.open(route));
 
   // #endregion
 
@@ -69,6 +71,15 @@ export class TestLabLayoutViewPresenter {
     () => this.tabs().find((tab) => tab.isSelected)?.lead ?? TABS[1].lead,
   );
 
+  /**
+   * Gets the command that opens a tab by its route.
+   *
+   * @readonly
+   */
+  public get openCommand(): Command<string> {
+    return this._openCommand;
+  }
+
   // #endregion
 
   // #region Methods
@@ -79,7 +90,7 @@ export class TestLabLayoutViewPresenter {
    * @param route The route of the tab.
    * @returns When it is open.
    */
-  public async open(route: string): Promise<void> {
+  private async open(route: string): Promise<void> {
     await this._router.navigateByUrl(route);
   }
 

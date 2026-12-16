@@ -1,0 +1,90 @@
+<ng-template mosaikDialogHeader>
+  @let update = presenter.update;
+  <mosaik-dialog-header slot="header">
+    <mosaik-dialog-header-text slot="header" text="Review update" />
+    <mosaik-dialog-header-sub-text slot="subHeader" [text]="`${update.name}: ${update.summary}`" />
+  </mosaik-dialog-header>
+</ng-template>
+<ng-template mosaikDialogContent>
+  @let update = presenter.update;
+  <div class="review">
+    <dl class="source-rows">
+      @for (row of presenter.pin; track row.label) {
+        <div class="source-row">
+          <dt class="note">{{ row.label }}</dt>
+          <dd>
+            <code class="inline wrap">{{ row.value }}</code>
+          </dd>
+        </div>
+      }
+    </dl>
+    @if (update.rules.length > 0) {
+      <mosaik-table columns="220px 110px minmax(0, 1fr)" appearance="plain">
+        <mosaik-table-header>
+          <mosaik-table-header-row>
+            <mosaik-table-header-cell text="Rule" />
+            <mosaik-table-header-cell text="Change" />
+            <mosaik-table-header-cell text="What it checks" />
+          </mosaik-table-header-row>
+        </mosaik-table-header>
+        <mosaik-table-body>
+          @for (rule of update.rules; track rule.id) {
+            <mosaik-table-body-row>
+              <mosaik-table-body-cell
+                ><code class="inline">{{ rule.id }}</code></mosaik-table-body-cell
+              >
+              <mosaik-table-body-cell>
+                @let badge = rule.change | ruleChangeBadge;
+                <mosaik-badge appearance="soft" [label]="badge.label" [variant]="badge.variant" />
+              </mosaik-table-body-cell>
+              <mosaik-table-body-cell
+                ><span class="muted">{{ rule.description }}</span></mosaik-table-body-cell
+              >
+            </mosaik-table-body-row>
+          }
+        </mosaik-table-body>
+      </mosaik-table>
+    }
+    @for (repository of update.repositories; track repository.repository) {
+      @for (file of repository.files; track file.file) {
+        <section [attr.aria-label]="file.file">
+          <mosaik-card>
+            <mosaik-card-header slot="header" [text]="file.file" [subText]="repository.repository">
+              <div slot="suffix" class="card-suffix">
+                <span class="note">+{{ file.additions }} −{{ file.deletions }}</span>
+                <mosaik-badge
+                  appearance="soft"
+                  [label]="file.action === 'create' ? 'New file' : 'Changed'"
+                  [variant]="file.action === 'create' ? 'success' : 'neutral'"
+                />
+              </div>
+            </mosaik-card-header>
+            <div slot="content" class="card-body">
+              <wortlaut-file-diff [file]="file" />
+            </div>
+          </mosaik-card>
+        </section>
+      }
+    }
+    <wortlaut-dry-run-notice
+      text="Approving leaves this update in Review until you turn off dry run in the title bar. Nothing is written to your repository."
+    />
+  </div>
+</ng-template>
+<ng-template mosaikDialogActions>
+  <mosaik-dialog-actions slot="actions">
+    <mosaik-button
+      label="Not now"
+      appearance="plain"
+      [disabled]="presenter.busy()"
+      [presenterCommand]="{ click: presenter.notNowCommand }"
+    />
+    <mosaik-button
+      variant="primary"
+      appearance="solid"
+      [label]="presenter.dryRun() ? 'Leave in Review' : 'Approve and write'"
+      [isBusy]="presenter.busy()"
+      [presenterCommand]="{ click: presenter.approveCommand }"
+    />
+  </mosaik-dialog-actions>
+</ng-template>

@@ -1,6 +1,6 @@
 // #region Imports
 
-import { ChangeDetectionStrategy, Component, inject, type OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { FormFieldDirective } from '@pixel-brewery/mosaik-elements-angular/runtime';
 import { ButtonComponent } from '@pixel-brewery/mosaik-elements-angular/components/button';
 import {
@@ -23,6 +23,7 @@ import {
 } from '@pixel-brewery/mosaik-elements-angular/components/table';
 import { TextBoxComponent } from '@pixel-brewery/mosaik-elements-angular/components/text-box';
 import { FailureStateComponent, PaneSizeDirective } from '@pixel-brewery/wortlaut-frontend-ui';
+import { CommandDirective, provideViewPresenter, View } from '@pixel-brewery/presenter-angular';
 import { TestPatternsViewPresenter } from '../view-presenters/TestPatternsViewPresenter';
 
 // #endregion
@@ -34,6 +35,7 @@ import { TestPatternsViewPresenter } from '../view-presenters/TestPatternsViewPr
   selector: 'wortlaut-test-patterns',
   host: { class: 'page-content' },
   imports: [
+    CommandDirective,
     ButtonComponent,
     CardComponent,
     CardHeaderComponent,
@@ -52,32 +54,9 @@ import { TestPatternsViewPresenter } from '../view-presenters/TestPatternsViewPr
     TableComponent,
     TextBoxComponent,
   ],
-  providers: [TestPatternsViewPresenter],
+  providers: [provideViewPresenter(TestPatternsViewPresenter)],
   templateUrl: './TestPatternsView.html',
   styleUrl: './TestPatternsView.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class TestPatternsView implements OnInit {
-  // #region Properties
-
-  /**
-   * Gets the presenter.
-   *
-   * @readonly
-   */
-  protected readonly presenter = inject(TestPatternsViewPresenter);
-
-  // #endregion
-
-  // #region Methods
-
-  /**
-   * @public
-   * @override
-   */
-  public ngOnInit(): void {
-    void this.presenter.result.reload();
-  }
-
-  // #endregion
-}
+export class TestPatternsView extends View<TestPatternsViewPresenter> {}

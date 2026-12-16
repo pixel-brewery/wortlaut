@@ -1,6 +1,8 @@
 // #region Imports
 
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
+import { Cancel, type IDialogRef } from '@pixel-brewery/mosaik-elements-angular/cdk/overlays';
+import { type Command, command, ViewPresenter } from '@pixel-brewery/presenter-angular';
 import type {
   RulePackAccess,
   RulePackAvailable,
@@ -16,6 +18,11 @@ import {
   RunCenter,
   ShellSession,
 } from '@pixel-brewery/wortlaut-frontend-core';
+import type { IValueChange } from '@pixel-brewery/wortlaut-frontend-ui';
+import { take } from 'rxjs';
+import type { IRulePackUpdateDialogData } from '../contracts/IRulePackUpdateDialogData';
+import { RulePackUpdateReviewer } from '../services/RulePackUpdateReviewer';
+import { shortHash } from '../utils/shortHash';
 
 // #endregion
 
@@ -30,16 +37,6 @@ const SEVERITIES: ReadonlyArray<{ value: RuleSeverity; label: string }> = [
   { value: 'warning', label: 'Warning' },
   { value: 'off', label: 'Off' },
 ];
-
-/**
- * Writes a content hash short enough to read.
- *
- * @param hash The hash.
- * @returns For example `sha256:fdaa4ba6…7d36`.
- */
-export function shortHash(hash: string): string {
-  return `${hash.slice(0, 'sha256:'.length + 8)}…${hash.slice(-4)}`;
-}
 
 /**
  * Writes what a pack may do as the badges of Source and trust.
@@ -115,22 +112,37 @@ export function sourceRows(
  * something new. Every change is a change set per repository, and a changed pack waits here until someone reviews it.
  */
 @Injectable()
-export class RulePacksViewPresenter {
+export class RulePacksViewPresenter extends ViewPresenter {
   // #region Fields
 
   private readonly _api = inject(DesktopApi);
   private readonly _shell = inject(ShellSession);
   private readonly _runs = inject(RunCenter);
+  private readonly _reviewer = inject(RulePackUpdateReviewer);
   private readonly _pickedId = signal<string | null>(null);
   private readonly _updates = signal<Readonly<Record<string, RulePackUpdate>>>({});
   private readonly _write = signal<RulePackWrite | null>(null);
   private readonly _message = signal<string | null>(null);
   private readonly _busy = signal(false);
   private readonly _checking = signal(false);
-  private readonly _reviewing = signal<string | null>(null);
   private readonly _revision = signal(0);
   private readonly _packLimit = signal(LIST_PAGE_SIZE);
   private readonly _ruleLimit = signal(RULE_PAGE_SIZE);
+  private readonly _reloadCommand = command<void>(() => void this.load());
+  private readonly _pickCommand = command<string>((id) => void this.pick(id));
+  private readonly _showMorePacksCommand = command<void>(() =>
+    this._packLimit.update((limit) => limit + LIST_PAGE_SIZE),
+  );
+  private readonly _showMoreRulesCommand = command<void>(() =>
+    this._ruleLimit.update((limit) => limit + RULE_PAGE_SIZE),
+  );
+  private readonly _enableCommand = command<void>(() => void this.setEnabled(true));
+  private readonly _disableCommand = command<void>(() => void this.setEnabled(false));
+  private readonly _setSeverityCommand = command<IValueChange<string>>((change) =>
+    this.onExecuteSetSeverityCommand(change),
+  );
+  private readonly _openReviewCommand = command<void>(() => this.onExecuteOpenReviewCommand());
+  private _reviewRef: IDialogRef<IRulePackUpdateDialogData, void> | null = null;
 
   // #endregion
 
@@ -140,6 +152,8 @@ export class RulePacksViewPresenter {
    * Constructs a new instance of the `RulePacksViewPresenter` class.
    */
   public constructor() {
+    super();
+
     // An approval in Review or another view may change what the lock file says while this is open.
     effect(() => {
       this._runs.changes();
@@ -298,44 +312,6 @@ export class RulePacksViewPresenter {
   public readonly checking = this._checking.asReadonly();
 
   /**
-   * Gets the update under review.
-   *
-   * @readonly
-   */
-  public readonly reviewing = computed(() => {
-    const id = this._reviewing();
-
-    return id ? (this._updates()[id] ?? null) : null;
-  });
-
-  /**
-   * Gets the new pin of the update under review.
-   *
-   * @readonly
-   */
-  public readonly reviewPin = computed(() => {
-    const update = this.reviewing();
-    const next = update?.next;
-
-    if (!next) {
-      return [];
-    }
-
-    const isSameVersion = update.repositories.every(
-      (repository) => repository.version === next.version,
-    );
-
-    return [
-      ...(next.commit
-        ? [{ label: 'New commit', value: next.commit.slice(0, 7) }]
-        : next.version
-          ? [{ label: isSameVersion ? 'Version' : 'New version', value: next.version }]
-          : []),
-      { label: 'New content hash', value: shortHash(next.hash) },
-    ];
-  });
-
-  /**
    * Gets what the last write did per repository.
    *
    * @readonly
@@ -368,16 +344,126 @@ export class RulePacksViewPresenter {
    */
   public readonly dryRun = this._shell.dryRun;
 
+  /**
+   * Gets the command that reads the rule packs again.
+   *
+   * @readonly
+   */
+  public get reloadCommand(): Command<void> {
+    return this._reloadCommand;
+  }
+
+  /**
+   * Gets the command that selects a pack by its id and asks its source whether it has something new.
+   *
+   * @readonly
+   */
+  public get pickCommand(): Command<string> {
+    return this._pickCommand;
+  }
+
+  /**
+   * Gets the command that shows the next portion of installed packs.
+   *
+   * @readonly
+   */
+  public get showMorePacksCommand(): Command<void> {
+    return this._showMorePacksCommand;
+  }
+
+  /**
+   * Gets the command that shows the next portion of the selected pack's rules.
+   *
+   * @readonly
+   */
+  public get showMoreRulesCommand(): Command<void> {
+    return this._showMoreRulesCommand;
+  }
+
+  /**
+   * Gets the command that turns the selected pack on.
+   *
+   * @readonly
+   */
+  public get enableCommand(): Command<void> {
+    return this._enableCommand;
+  }
+
+  /**
+   * Gets the command that turns the selected pack off.
+   *
+   * @readonly
+   */
+  public get disableCommand(): Command<void> {
+    return this._disableCommand;
+  }
+
+  /**
+   * Gets the command that sets what a rule is worth, from the item a severity select chose.
+   *
+   * @readonly
+   */
+  public get setSeverityCommand(): Command<IValueChange<string>> {
+    return this._setSeverityCommand;
+  }
+
+  /**
+   * Gets the command that opens Review update. Nothing is written until it is approved.
+   *
+   * @readonly
+   */
+  public get openReviewCommand(): Command<void> {
+    return this._openReviewCommand;
+  }
+
   // #endregion
 
   // #region Methods
+
+  /**
+   * Loads the view when it opens.
+   *
+   * @public
+   * @override
+   */
+  public override initialize(): void {
+    super.initialize();
+    void this.load();
+  }
+
+  /**
+   * Closes Review update with the view.
+   *
+   * @public
+   * @override
+   */
+  public override dispose(): void {
+    this.closeReview();
+    super.dispose();
+  }
+
+  /**
+   * Shows what a write did and reads again what it changed. An update under review no longer applies and closes.
+   *
+   * @param write What it did.
+   * @returns When the view is up to date.
+   */
+  public async showWrite(write: RulePackWrite): Promise<void> {
+    this._write.set(write);
+    this._message.set(null);
+    this._updates.set({});
+    this.closeReview();
+    this._revision.update((revision) => revision + 1);
+    await this._shell.refresh();
+    await this.reload();
+  }
 
   /**
    * Loads the view.
    *
    * @returns When it is loaded.
    */
-  public async load(): Promise<void> {
+  private async load(): Promise<void> {
     await this._runs.connect();
     await this._shell.refresh();
     await this.reload();
@@ -389,24 +475,10 @@ export class RulePacksViewPresenter {
    * @param id The pack.
    * @returns When its source answered.
    */
-  public async pick(id: string): Promise<void> {
+  private async pick(id: string): Promise<void> {
     this._pickedId.set(id);
     this._ruleLimit.set(RULE_PAGE_SIZE);
     await this.checkUpdate();
-  }
-
-  /**
-   * Shows the next portion of installed packs.
-   */
-  public showMorePacks(): void {
-    this._packLimit.update((limit) => limit + LIST_PAGE_SIZE);
-  }
-
-  /**
-   * Shows the next portion of the selected pack's rules.
-   */
-  public showMoreRules(): void {
-    this._ruleLimit.update((limit) => limit + RULE_PAGE_SIZE);
   }
 
   /**
@@ -416,7 +488,7 @@ export class RulePacksViewPresenter {
    * @param enabled Whether it runs.
    * @returns When it is done.
    */
-  public async setEnabled(enabled: boolean): Promise<void> {
+  private async setEnabled(enabled: boolean): Promise<void> {
     const pack = this.selected();
 
     if (pack && !pack.locked && !pack.refusal && pack.enabled !== enabled) {
@@ -438,7 +510,7 @@ export class RulePacksViewPresenter {
    * @param severity The new severity.
    * @returns When it is done.
    */
-  public async setSeverity(ruleId: string, severity: RuleSeverity): Promise<void> {
+  private async setSeverity(ruleId: string, severity: RuleSeverity): Promise<void> {
     const rule = this.selected()?.rules.find((candidate) => candidate.id === ruleId);
 
     if (rule && rule.severity !== severity) {
@@ -453,54 +525,69 @@ export class RulePacksViewPresenter {
   }
 
   /**
-   * Opens Review update. Nothing is written until it is approved.
+   * Reads the severity a select chose and sets it.
+   *
+   * @param change The rule and the item the select chose.
    */
-  public openReview(): void {
+  private onExecuteSetSeverityCommand(change: IValueChange<string>): void {
+    const value = (change.value as { newValue?: { value?: unknown } | null } | null)?.newValue
+      ?.value;
+
+    if (value === 'error' || value === 'warning' || value === 'off') {
+      void this.setSeverity(change.key, value satisfies RuleSeverity);
+    }
+  }
+
+  /**
+   * Opens Review update for what the source of the selected pack says now.
+   */
+  private onExecuteOpenReviewCommand(): void {
     const update = this.update();
 
-    if (update?.available) {
-      this._reviewing.set(update.packId);
+    if (!update?.available || this._reviewRef) {
+      return;
     }
+
+    const ref = this._reviewer.review({
+      update,
+      busy: this.busy,
+      dryRun: this.dryRun,
+      approve: () => this.approveUpdate(update),
+    });
+
+    this._reviewRef = ref;
+    ref.closed.pipe(take(1)).subscribe(() => {
+      if (this._reviewRef === ref) {
+        this._reviewRef = null;
+      }
+    });
   }
 
   /**
    * Closes Review update without writing anything.
    */
-  public closeReview(): void {
-    this._reviewing.set(null);
+  private closeReview(): void {
+    const ref = this._reviewRef;
+
+    this._reviewRef = null;
+    ref?.close(Cancel.negative());
   }
 
   /**
    * Pins what the review showed. With Dry run on it waits in Review.
    *
+   * @param update The update under review.
    * @returns When it is done.
    */
-  public async approveUpdate(): Promise<void> {
-    const update = this.reviewing();
-
-    if (update?.updateId) {
+  private async approveUpdate(update: RulePackUpdate): Promise<void> {
+    if (update.updateId) {
       const updateId = update.updateId;
 
       await this.write(() =>
         this._api.request('rulePack.update', { workspaceId: this.requireWorkspace(), updateId }),
       );
-      this._reviewing.set(null);
+      this.closeReview();
     }
-  }
-
-  /**
-   * Shows what a write did and reads again what it changed.
-   *
-   * @param write What it did.
-   * @returns When the view is up to date.
-   */
-  public async showWrite(write: RulePackWrite): Promise<void> {
-    this._write.set(write);
-    this._message.set(null);
-    this._updates.set({});
-    this._revision.update((revision) => revision + 1);
-    await this._shell.refresh();
-    await this.reload();
   }
 
   /**

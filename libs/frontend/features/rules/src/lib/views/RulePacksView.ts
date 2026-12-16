@@ -1,6 +1,6 @@
 // #region Imports
 
-import { ChangeDetectionStrategy, Component, inject, type OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink, RouterOutlet } from '@angular/router';
 import { BadgeComponent } from '@pixel-brewery/mosaik-elements-angular/components/badge';
 import { ButtonComponent } from '@pixel-brewery/mosaik-elements-angular/components/button';
@@ -9,14 +9,6 @@ import {
   CardHeaderComponent,
 } from '@pixel-brewery/mosaik-elements-angular/components/card';
 import { ClickableComponent } from '@pixel-brewery/mosaik-elements-angular/components/clickable';
-import {
-  DialogActionsComponent,
-  DialogComponent,
-  DialogContentComponent,
-  DialogHeaderComponent,
-  DialogHeaderSubTextComponent,
-  DialogHeaderTextComponent,
-} from '@pixel-brewery/mosaik-elements-angular/components/dialog';
 import { MessageComponent } from '@pixel-brewery/mosaik-elements-angular/components/message';
 import {
   SelectComponent,
@@ -32,14 +24,15 @@ import {
   TableHeaderRowComponent,
 } from '@pixel-brewery/mosaik-elements-angular/components/table';
 import { ToggleSwitchComponent } from '@pixel-brewery/mosaik-elements-angular/components/toggle-switch';
-import type { RuleSeverity } from '@pixel-brewery/wortlaut-contracts';
 import { SplitComponent } from '@pixel-brewery/mosaik-elements-angular/components/split';
+import { CommandDirective, View, VIEW_PRESENTER } from '@pixel-brewery/presenter-angular';
 import {
+  ActivateCommandDirective,
   DryRunNoticeComponent,
   FailureStateComponent,
-  FileDiffComponent,
   LoadingStateComponent,
   PaneSizeDirective,
+  ValueCommandDirective,
   WriteResultComponent,
 } from '@pixel-brewery/wortlaut-frontend-ui';
 import { RulePacksViewPresenter } from '../view-presenters/RulePacksViewPresenter';
@@ -54,20 +47,15 @@ import { RulePacksViewPresenter } from '../view-presenters/RulePacksViewPresente
   selector: 'wortlaut-rule-packs',
   host: { class: 'page-frame' },
   imports: [
+    ActivateCommandDirective,
     BadgeComponent,
     ButtonComponent,
     CardComponent,
     CardHeaderComponent,
     ClickableComponent,
-    DialogActionsComponent,
-    DialogComponent,
-    DialogContentComponent,
-    DialogHeaderComponent,
-    DialogHeaderSubTextComponent,
-    DialogHeaderTextComponent,
+    CommandDirective,
     DryRunNoticeComponent,
     FailureStateComponent,
-    FileDiffComponent,
     LoadingStateComponent,
     PaneSizeDirective,
     MessageComponent,
@@ -84,49 +72,16 @@ import { RulePacksViewPresenter } from '../view-presenters/RulePacksViewPresente
     TableHeaderComponent,
     TableHeaderRowComponent,
     ToggleSwitchComponent,
+    ValueCommandDirective,
     WriteResultComponent,
   ],
-  providers: [RulePacksViewPresenter],
+  // Add a rule pack, a child route, shows what it installed through this presenter.
+  providers: [
+    RulePacksViewPresenter,
+    { provide: VIEW_PRESENTER, useExisting: RulePacksViewPresenter },
+  ],
   templateUrl: './RulePacksView.html',
   styleUrl: './RulePacksView.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class RulePacksView implements OnInit {
-  // #region Properties
-
-  /**
-   * Gets the presenter.
-   *
-   * @readonly
-   */
-  protected readonly presenter = inject(RulePacksViewPresenter);
-
-  // #endregion
-
-  // #region Methods
-
-  /**
-   * @public
-   * @override
-   */
-  public ngOnInit(): void {
-    void this.presenter.load();
-  }
-
-  /**
-   * Reads the severity a select chose.
-   *
-   * @protected
-   * @param ruleId The rule.
-   * @param item The item it chose.
-   */
-  protected onSeverity(ruleId: string, item: unknown): void {
-    const value = (item as { value?: unknown } | null)?.value;
-
-    if (value === 'error' || value === 'warning' || value === 'off') {
-      void this.presenter.setSeverity(ruleId, value satisfies RuleSeverity);
-    }
-  }
-
-  // #endregion
-}
+export class RulePacksView extends View<RulePacksViewPresenter> {}

@@ -23,7 +23,7 @@
       <wortlaut-failure-state
         header="The rule packs could not be read"
         [message]="presenter.list.error()"
-        (retry)="presenter.load()"
+        [presenterCommand]="{ retry: presenter.reloadCommand }"
       />
     } @else if (presenter.selected(); as pack) {
       <wortlaut-dry-run-notice
@@ -36,7 +36,7 @@
         @if (result.failure) {
           <mosaik-message
             variant="danger"
-            [header]="'Nothing was written in ' + result.repository"
+            [header]="`Nothing was written in ${result.repository}`"
             [content]="result.failure"
           />
         } @else {
@@ -66,10 +66,11 @@
                     tabindex="0"
                     [attr.aria-label]="card.name"
                     [attr.aria-pressed]="card.isSelected"
-                    [attr.test-id]="'rule-pack-' + card.id"
-                    (click)="presenter.pick(card.id)"
-                    (keydown.enter)="presenter.pick(card.id)"
-                    (keydown.space)="$event.preventDefault(); presenter.pick(card.id)"
+                    [attr.test-id]="`rule-pack-${card.id}`"
+                    [presenterCommand]="{ click: presenter.pickCommand }"
+                    [presenterCommandParameter]="card.id"
+                    [wortlautActivateCommand]="presenter.pickCommand"
+                    [wortlautActivateCommandParameter]="card.id"
                   >
                     <div class="pack-text">
                       <span class="pack-head">
@@ -110,7 +111,7 @@
                 appearance="plain"
                 size="small"
                 test-id="rule-packs-more-items"
-                (click)="presenter.showMorePacks()"
+                [presenterCommand]="{ click: presenter.showMorePacksCommand }"
               />
             }
 
@@ -153,8 +154,10 @@
                     label="Enabled in this workspace"
                     [isChecked]="pack.enabled"
                     [disabled]="pack.locked || pack.refusal !== null || presenter.busy()"
-                    (checked)="presenter.setEnabled(true)"
-                    (unchecked)="presenter.setEnabled(false)"
+                    [presenterCommand]="{
+                      checked: presenter.enableCommand,
+                      unchecked: presenter.disableCommand,
+                    }"
                   />
                 </div>
               </mosaik-card-header>
@@ -197,10 +200,12 @@
                             <mosaik-table-body-cell>
                               <mosaik-select
                                 size="small"
-                                [attr.aria-label]="'Severity of ' + rule.id"
+                                [attr.aria-label]="`Severity of ${rule.id}`"
                                 [value]="rule.severity"
                                 [disabled]="pack.refusal !== null || presenter.busy()"
-                                (selectionChanged)="onSeverity(rule.id, $event.newValue)"
+                                wortlautValueCommandEvent="selectionChanged"
+                                [wortlautValueCommand]="presenter.setSeverityCommand"
+                                [wortlautValueCommandKey]="rule.id"
                               >
                                 @for (severity of presenter.severities; track severity.value) {
                                   <mosaik-select-item
@@ -224,7 +229,7 @@
                     appearance="plain"
                     size="small"
                     test-id="rule-packs-more-rules"
-                    (click)="presenter.showMoreRules()"
+                    [presenterCommand]="{ click: presenter.showMoreRulesCommand }"
                   />
                 </div>
               }
@@ -242,7 +247,7 @@
                       appearance="outline"
                       size="small"
                       icon="sync"
-                      (click)="presenter.openReview()"
+                      [presenterCommand]="{ click: presenter.openReviewCommand }"
                     />
                   </div>
                 }
@@ -275,122 +280,5 @@
     }
   </main>
 </div>
-
-@if (presenter.reviewing(); as update) {
-  <mosaik-dialog
-    width="800px"
-    [hasBackdrop]="true"
-    [isOpen]="true"
-    [clickOutsideToClose]="false"
-    [pressEscapeToClose]="false"
-  >
-    <mosaik-dialog-header slot="header">
-      <mosaik-dialog-header-text slot="header" text="Review update" />
-      <mosaik-dialog-header-sub-text
-        slot="subHeader"
-        [text]="update.name + ': ' + update.summary"
-      />
-    </mosaik-dialog-header>
-    <mosaik-dialog-content slot="content">
-      <div class="review">
-        <dl class="source-rows">
-          @for (row of presenter.reviewPin(); track row.label) {
-            <div class="source-row">
-              <dt class="note">{{ row.label }}</dt>
-              <dd>
-                <code class="inline wrap">{{ row.value }}</code>
-              </dd>
-            </div>
-          }
-        </dl>
-        @if (update.rules.length > 0) {
-          <mosaik-table columns="220px 110px minmax(0, 1fr)" appearance="plain">
-            <mosaik-table-header>
-              <mosaik-table-header-row>
-                <mosaik-table-header-cell text="Rule" />
-                <mosaik-table-header-cell text="Change" />
-                <mosaik-table-header-cell text="What it checks" />
-              </mosaik-table-header-row>
-            </mosaik-table-header>
-            <mosaik-table-body>
-              @for (rule of update.rules; track rule.id) {
-                <mosaik-table-body-row>
-                  <mosaik-table-body-cell
-                    ><code class="inline">{{ rule.id }}</code></mosaik-table-body-cell
-                  >
-                  <mosaik-table-body-cell>
-                    <mosaik-badge
-                      appearance="soft"
-                      [label]="
-                        rule.change === 'added'
-                          ? 'New'
-                          : rule.change === 'changed'
-                            ? 'Changed'
-                            : 'Removed'
-                      "
-                      [variant]="
-                        rule.change === 'added'
-                          ? 'success'
-                          : rule.change === 'changed'
-                            ? 'info'
-                            : 'warning'
-                      "
-                    />
-                  </mosaik-table-body-cell>
-                  <mosaik-table-body-cell
-                    ><span class="muted">{{ rule.description }}</span></mosaik-table-body-cell
-                  >
-                </mosaik-table-body-row>
-              }
-            </mosaik-table-body>
-          </mosaik-table>
-        }
-        @for (repository of update.repositories; track repository.repository) {
-          @for (file of repository.files; track file.file) {
-            <section [attr.aria-label]="file.file">
-              <mosaik-card>
-                <mosaik-card-header
-                  slot="header"
-                  [text]="file.file"
-                  [subText]="repository.repository"
-                >
-                  <div slot="suffix" class="card-suffix">
-                    <span class="note">+{{ file.additions }} −{{ file.deletions }}</span>
-                    <mosaik-badge
-                      appearance="soft"
-                      [label]="file.action === 'create' ? 'New file' : 'Changed'"
-                      [variant]="file.action === 'create' ? 'success' : 'neutral'"
-                    />
-                  </div>
-                </mosaik-card-header>
-                <div slot="content" class="card-body">
-                  <wortlaut-file-diff [file]="file" />
-                </div>
-              </mosaik-card>
-            </section>
-          }
-        }
-        <wortlaut-dry-run-notice
-          text="Approving leaves this update in Review until you turn off dry run in the title bar. Nothing is written to your repository."
-        />
-      </div>
-    </mosaik-dialog-content>
-    <mosaik-dialog-actions slot="actions">
-      <mosaik-button
-        label="Not now"
-        appearance="plain"
-        [disabled]="presenter.busy()"
-        (click)="presenter.closeReview()"
-      />
-      <mosaik-button
-        variant="primary"
-        appearance="solid"
-        [label]="presenter.dryRun() ? 'Leave in Review' : 'Approve and write'"
-        [isBusy]="presenter.busy()"
-        (click)="presenter.approveUpdate()"
-      />
-    </mosaik-dialog-actions>
-  </mosaik-dialog>
-}
 
 <router-outlet />

@@ -29,12 +29,18 @@
               <mosaik-segment-item
                 label="Used keys"
                 [isChecked]="presenter.list() === 'usedKeys'"
-                (click)="presenter.setList('usedKeys')"
+                [presenterCommand]="{ click: presenter.setListCommand }"
+                [presenterCommandParameter]="'usedKeys'"
+                [presenterCommandPreventDefault]="false"
+                [presenterCommandStopPropagation]="false"
               />
               <mosaik-segment-item
                 label="Identical keys"
                 [isChecked]="presenter.list() === 'identicalKeys'"
-                (click)="presenter.setList('identicalKeys')"
+                [presenterCommand]="{ click: presenter.setListCommand }"
+                [presenterCommandParameter]="'identicalKeys'"
+                [presenterCommandPreventDefault]="false"
+                [presenterCommandStopPropagation]="false"
               />
             </mosaik-segment>
             @if (presenter.list() === 'identicalKeys') {
@@ -48,7 +54,8 @@
                 appearance="outline"
                 size="small"
                 [label]="example"
-                (click)="presenter.useExample(example)"
+                [presenterCommand]="{ click: presenter.useExampleCommand }"
+                [presenterCommandParameter]="example"
               />
             }
           </div>
@@ -59,7 +66,8 @@
               appearance="solid"
               size="small"
               [disabled]="!presenter.canAdd()"
-              (click)="presenter.add('usedKeys')"
+              [presenterCommand]="{ click: presenter.addCommand }"
+              [presenterCommandParameter]="'usedKeys'"
             />
             <mosaik-button
               label="Add to identical keys"
@@ -67,7 +75,8 @@
               appearance="outline"
               size="small"
               [disabled]="!presenter.canAdd()"
-              (click)="presenter.add('identicalKeys')"
+              [presenterCommand]="{ click: presenter.addCommand }"
+              [presenterCommandParameter]="'identicalKeys'"
             />
           </div>
         </div>
@@ -109,7 +118,7 @@
           <wortlaut-failure-state
             header="The keys could not be read"
             [message]="presenter.result.error()"
-            (retry)="presenter.result.reload()"
+            [presenterCommand]="{ retry: presenter.reloadCommand }"
           />
         } @else if (presenter.keys().length > 0) {
           <ul class="keys">
@@ -143,7 +152,7 @@
               label="Show more"
               appearance="plain"
               size="small"
-              (click)="presenter.showMoreKeys()"
+              [presenterCommand]="{ click: presenter.showMoreKeysCommand }"
             />
           }
         </div>

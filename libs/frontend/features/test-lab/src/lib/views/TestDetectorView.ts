@@ -1,6 +1,6 @@
 // #region Imports
 
-import { ChangeDetectionStrategy, Component, inject, type OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { FormFieldDirective } from '@pixel-brewery/mosaik-elements-angular/runtime';
 import { BadgeComponent } from '@pixel-brewery/mosaik-elements-angular/components/badge';
 import { ButtonComponent } from '@pixel-brewery/mosaik-elements-angular/components/button';
@@ -31,6 +31,7 @@ import {
   PaneSizeDirective,
   TextWindowComponent,
 } from '@pixel-brewery/wortlaut-frontend-ui';
+import { CommandDirective, provideViewPresenter, View } from '@pixel-brewery/presenter-angular';
 import { TestDetectorViewPresenter } from '../view-presenters/TestDetectorViewPresenter';
 
 // #endregion
@@ -42,6 +43,7 @@ import { TestDetectorViewPresenter } from '../view-presenters/TestDetectorViewPr
   selector: 'wortlaut-test-detector',
   host: { class: 'page-content' },
   imports: [
+    CommandDirective,
     BadgeComponent,
     ButtonComponent,
     CardComponent,
@@ -65,32 +67,9 @@ import { TestDetectorViewPresenter } from '../view-presenters/TestDetectorViewPr
     TextBoxComponent,
     TextWindowComponent,
   ],
-  providers: [TestDetectorViewPresenter],
+  providers: [provideViewPresenter(TestDetectorViewPresenter)],
   templateUrl: './TestDetectorView.html',
   styleUrl: './TestDetectorView.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class TestDetectorView implements OnInit {
-  // #region Properties
-
-  /**
-   * Gets the presenter.
-   *
-   * @readonly
-   */
-  protected readonly presenter = inject(TestDetectorViewPresenter);
-
-  // #endregion
-
-  // #region Methods
-
-  /**
-   * @public
-   * @override
-   */
-  public ngOnInit(): void {
-    void this.presenter.load();
-  }
-
-  // #endregion
-}
+export class TestDetectorView extends View<TestDetectorViewPresenter> {}

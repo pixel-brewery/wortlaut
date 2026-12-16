@@ -4,6 +4,7 @@ import { computed, effect, inject, Injectable, signal, untracked } from '@angula
 import { form } from '@angular/forms/signals';
 import type { TestDetectResult, TestPreset } from '@pixel-brewery/wortlaut-contracts';
 import { AsyncValue, DesktopApi, ShellSession } from '@pixel-brewery/wortlaut-frontend-core';
+import { type Command, command, ViewPresenter } from '@pixel-brewery/presenter-angular';
 
 // #endregion
 
@@ -16,7 +17,7 @@ const PAGE_SIZE = 100;
  * Owns Test lab: detector. It runs the real detector on the text in the view, in main, and nothing is written.
  */
 @Injectable()
-export class TestDetectorViewPresenter {
+export class TestDetectorViewPresenter extends ViewPresenter {
   // #region Fields
 
   private readonly _api = inject(DesktopApi);
@@ -31,6 +32,17 @@ export class TestDetectorViewPresenter {
   private readonly _matchedLines = computed(
     () => new Set((this.result.value()?.matches ?? []).map((match) => match.line)),
   );
+  private readonly _reloadCommand = command<void>(() => void this.load());
+  private readonly _pickPresetCommand = command<TestPreset['id']>((id) => this.pickPreset(id));
+  private readonly _pickSampleCommand = command<string>((fileName) => this.pickSample(fileName));
+  private readonly _startPastingCommand = command<void>(() => this.startPasting());
+  private readonly _finishPastingCommand = command<void>(() => this._isPasting.set(false));
+  private readonly _showMoreLinesCommand = command<void>(() =>
+    this._lineLimit.update((limit) => limit + PAGE_SIZE),
+  );
+  private readonly _showMoreMatchesCommand = command<void>(() =>
+    this._matchLimit.update((limit) => limit + PAGE_SIZE),
+  );
 
   // #endregion
 
@@ -40,6 +52,8 @@ export class TestDetectorViewPresenter {
    * Constructs a new instance of the `TestDetectorViewPresenter` class.
    */
   public constructor() {
+    super();
+
     // The result follows the preset, the file and the text.
     effect(() => {
       this._presetId();
@@ -223,16 +237,90 @@ export class TestDetectorViewPresenter {
     return count === 1 ? '1 match' : `${count} matches`;
   });
 
+  /**
+   * Gets the command that reads the samples and the result again.
+   *
+   * @readonly
+   */
+  public get reloadCommand(): Command<void> {
+    return this._reloadCommand;
+  }
+
+  /**
+   * Gets the command that picks a preset, and the first sample it reads.
+   *
+   * @readonly
+   */
+  public get pickPresetCommand(): Command<TestPreset['id']> {
+    return this._pickPresetCommand;
+  }
+
+  /**
+   * Gets the command that picks a sample file, and goes back from pasted code to the sample.
+   *
+   * @readonly
+   */
+  public get pickSampleCommand(): Command<string> {
+    return this._pickSampleCommand;
+  }
+
+  /**
+   * Gets the command that replaces the sample with the user's code.
+   *
+   * @readonly
+   */
+  public get startPastingCommand(): Command<void> {
+    return this._startPastingCommand;
+  }
+
+  /**
+   * Gets the command that shows the code the user pasted with its matches.
+   *
+   * @readonly
+   */
+  public get finishPastingCommand(): Command<void> {
+    return this._finishPastingCommand;
+  }
+
+  /**
+   * Gets the command that displays the next page of the current source without changing the detector input.
+   *
+   * @readonly
+   */
+  public get showMoreLinesCommand(): Command<void> {
+    return this._showMoreLinesCommand;
+  }
+
+  /**
+   * Gets the command that displays the next page of the current result without rerunning the detector.
+   *
+   * @readonly
+   */
+  public get showMoreMatchesCommand(): Command<void> {
+    return this._showMoreMatchesCommand;
+  }
+
   // #endregion
 
   // #region Methods
+
+  /**
+   * Loads the view when it opens.
+   *
+   * @public
+   * @override
+   */
+  public override initialize(): void {
+    super.initialize();
+    void this.load();
+  }
 
   /**
    * Loads the view.
    *
    * @returns When it is loaded.
    */
-  public async load(): Promise<void> {
+  private async load(): Promise<void> {
     await this.presets.reload();
     await this.result.reload();
   }
@@ -242,7 +330,7 @@ export class TestDetectorViewPresenter {
    *
    * @param id The preset.
    */
-  public pickPreset(id: TestPreset['id']): void {
+  private pickPreset(id: TestPreset['id']): void {
     this._presetId.set(id);
     this._fileName.set(null);
   }
@@ -252,7 +340,7 @@ export class TestDetectorViewPresenter {
    *
    * @param fileName The file.
    */
-  public pickSample(fileName: string): void {
+  private pickSample(fileName: string): void {
     this._fileName.set(fileName);
     this._isPasting.set(false);
     this._pasted.set({ text: '' });
@@ -261,34 +349,9 @@ export class TestDetectorViewPresenter {
   /**
    * Replaces the sample with the user's code.
    */
-  public startPasting(): void {
+  private startPasting(): void {
     this._pasted.set({ text: this.content() });
     this._isPasting.set(true);
-  }
-
-  /**
-   * Shows the code the user pasted with its matches.
-   */
-  public finishPasting(): void {
-    this._isPasting.set(false);
-  }
-
-  /**
-   * Displays the next page of the current source without changing the detector input.
-   *
-   * @public
-   */
-  public showMoreLines(): void {
-    this._lineLimit.update((limit) => limit + PAGE_SIZE);
-  }
-
-  /**
-   * Displays the next page of the current result without rerunning the detector.
-   *
-   * @public
-   */
-  public showMoreMatches(): void {
-    this._matchLimit.update((limit) => limit + PAGE_SIZE);
   }
 
   /**

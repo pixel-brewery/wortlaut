@@ -9,6 +9,13 @@ import { describeSetupResult, TestTranslationViewPresenter } from './TestTransla
 
 // #endregion
 
+/**
+ * Lets the asynchronous work a command started settle.
+ */
+async function settle(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
 const PROVIDERS: Array<AiProvider> = [
   { id: 'claude-code', name: 'Claude Code', kind: 'local', state: 'ready', description: '' },
   { id: 'openai', name: 'OpenAI', kind: 'key', state: 'ready', description: '' },
@@ -119,7 +126,8 @@ async function loaded() {
   const context = setUp();
 
   await context.session.refresh();
-  await context.presenter.load();
+  context.presenter.initialize();
+  await settle();
 
   return context;
 }
@@ -160,7 +168,8 @@ describe('TestTranslationViewPresenter', () => {
     const { presenter, request } = await loaded();
 
     // act
-    await presenter.run();
+    presenter.runCommand.execute();
+    await settle();
 
     // assert
     expect(request).toHaveBeenCalledWith(
@@ -190,8 +199,9 @@ describe('TestTranslationViewPresenter', () => {
     presenter.form.text().value.set('Your recording is saved.');
 
     // act
-    presenter.addText();
-    await presenter.run();
+    presenter.addTextCommand.execute();
+    presenter.runCommand.execute();
+    await settle();
 
     // assert
     expect(request).toHaveBeenCalledWith(
@@ -210,7 +220,8 @@ describe('TestTranslationViewPresenter', () => {
     const { presenter, request } = await loaded();
 
     // act
-    await presenter.run();
+    presenter.runCommand.execute();
+    await settle();
 
     // assert
     expect(
@@ -244,7 +255,8 @@ describe('TestTranslationViewPresenter', () => {
     });
 
     // act
-    await context.presenter.load();
+    context.presenter.initialize();
+    await settle();
 
     // assert
     expect(context.request).toHaveBeenCalledWith('test.sample', {
@@ -259,12 +271,28 @@ describe('TestTranslationViewPresenter', () => {
     });
   });
 
+  it('passes on a model and a temperature in range, keyed by the setup', async () => {
+    // arrange
+    const { presenter } = await loaded();
+
+    // act
+    presenter.setModelCommand.execute({ key: 1, value: 'gpt-4.1' });
+    presenter.setTemperatureCommand.execute({ key: 1, value: '0.3' });
+    presenter.setTemperatureCommand.execute({ key: 1, value: '1.5' });
+    presenter.setTemperatureCommand.execute({ key: 0, value: 'warm' });
+
+    // assert
+    expect(presenter.setups()[1].setup).toMatchObject({ model: 'gpt-4.1', temperature: 0.3 });
+    expect(presenter.setups()[0].setup.temperature).toBe(0.7);
+  });
+
   it('goes to Generate with the chosen setup', async () => {
     // arrange
     const { presenter, handoff, navigate } = await loaded();
 
     // act
-    await presenter.useSetup(1);
+    presenter.useSetupCommand.execute(1);
+    await settle();
 
     // assert
     expect(handoff.takeGenerate()?.input).toMatchObject({

@@ -4,13 +4,13 @@
   <wortlaut-failure-state
     header="The sample could not be read"
     [message]="presenter.sample.error()"
-    (retry)="presenter.load()"
+    [presenterCommand]="{ retry: presenter.reloadCommand }"
   />
 } @else if (presenter.providers.isFailed()) {
   <wortlaut-failure-state
     header="The providers could not be read"
     [message]="presenter.providers.error()"
-    (retry)="presenter.load()"
+    [presenterCommand]="{ retry: presenter.reloadCommand }"
   />
 } @else if (presenter.sample.value(); as sample) {
   @if (presenter.message(); as message) {
@@ -56,12 +56,14 @@
                     <mosaik-textbox
                       label="Model"
                       [value]="entry.setup.model"
-                      (input)="onModel(entry.index, $event)"
+                      [wortlautValueCommand]="presenter.setModelCommand"
+                      [wortlautValueCommandKey]="entry.index"
                     />
                     <mosaik-textbox
                       label="Temperature"
-                      [value]="entry.setup.temperature + ''"
-                      (input)="onTemperature(entry.index, $event)"
+                      [value]="`${entry.setup.temperature}`"
+                      [wortlautValueCommand]="presenter.setTemperatureCommand"
+                      [wortlautValueCommandKey]="entry.index"
                     />
                   } @else {
                     <mosaik-textbox label="Model" value="Assistant default" [readonly]="true" />
@@ -75,7 +77,7 @@
                 @if (entry.failure; as failure) {
                   <mosaik-message
                     variant="danger"
-                    [header]="'Setup ' + entry.name + ' failed'"
+                    [header]="`Setup ${entry.name} failed`"
                     [content]="failure"
                   />
                 }
@@ -132,7 +134,7 @@
                   variant="neutral"
                   appearance="outline"
                   fit="width"
-                  (click)="presenter.cancel()"
+                  [presenterCommand]="{ click: presenter.cancelCommand }"
                 />
               } @else {
                 <mosaik-button
@@ -143,7 +145,7 @@
                   fit="width"
                   [label]="presenter.runLabel()"
                   [disabled]="!presenter.canRun()"
-                  (click)="presenter.run()"
+                  [presenterCommand]="{ click: presenter.runCommand }"
                 />
               }
             </div>
@@ -162,14 +164,16 @@
                 variant="neutral"
                 appearance="outline"
                 size="small"
-                (click)="presenter.useSetup(0)"
+                [presenterCommand]="{ click: presenter.useSetupCommand }"
+                [presenterCommandParameter]="0"
               />
               <mosaik-button
                 label="Use setup B"
                 variant="neutral"
                 appearance="outline"
                 size="small"
-                (click)="presenter.useSetup(1)"
+                [presenterCommand]="{ click: presenter.useSetupCommand }"
+                [presenterCommandParameter]="1"
               />
             </div>
           </div>
@@ -253,7 +257,7 @@
           variant="neutral"
           appearance="outline"
           [disabled]="!presenter.canAddText()"
-          (click)="presenter.addText()"
+          [presenterCommand]="{ click: presenter.addTextCommand }"
         />
       </div>
     </mosaik-card>

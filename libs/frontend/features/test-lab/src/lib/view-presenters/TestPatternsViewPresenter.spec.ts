@@ -85,7 +85,7 @@ describe('TestPatternsViewPresenter', () => {
     const presenter = TestBed.inject(TestPatternsViewPresenter);
 
     // act
-    presenter.useExample('{a');
+    presenter.useExampleCommand.execute('{a');
     await presenter.result.reload();
 
     // assert
@@ -102,8 +102,8 @@ describe('TestPatternsViewPresenter', () => {
     const presenter = TestBed.inject(TestPatternsViewPresenter);
 
     // act
-    presenter.setList('identicalKeys');
-    presenter.useExample('loc.*');
+    presenter.setListCommand.execute('identicalKeys');
+    presenter.useExampleCommand.execute('loc.*');
     await presenter.result.reload();
 
     // assert
@@ -124,10 +124,11 @@ describe('TestPatternsViewPresenter', () => {
 
     const presenter = TestBed.inject(TestPatternsViewPresenter);
 
-    presenter.useExample('loc.*');
+    presenter.useExampleCommand.execute('loc.*');
 
     // act
-    await presenter.add('usedKeys');
+    presenter.addCommand.execute('usedKeys');
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
     // assert
     expect(navigate).toHaveBeenCalledWith(['/analyze'], {
@@ -144,7 +145,7 @@ describe('TestPatternsViewPresenter', () => {
 
     const presenter = TestBed.inject(TestPatternsViewPresenter);
 
-    presenter.useExample('loc.*');
+    presenter.useExampleCommand.execute('loc.*');
     await presenter.result.reload();
     TestBed.tick();
 
@@ -156,14 +157,14 @@ describe('TestPatternsViewPresenter', () => {
     expect(presenter.hiddenKeys()).toBe(4900);
 
     // act
-    presenter.showMoreKeys();
+    presenter.showMoreKeysCommand.execute();
 
     // assert
     expect(presenter.keys()).toHaveLength(200);
     expect(presenter.hiddenKeys()).toBe(4800);
 
     // act
-    presenter.showMoreKeys();
+    presenter.showMoreKeysCommand.execute();
     TestBed.tick();
 
     // assert
@@ -187,13 +188,13 @@ describe('TestPatternsViewPresenter', () => {
 
       await presenter.result.reload();
       TestBed.tick();
-      presenter.showMoreKeys();
+      presenter.showMoreKeysCommand.execute();
 
       // act
       if (change === 'pattern') {
-        presenter.useExample('loc.*');
+        presenter.useExampleCommand.execute('loc.*');
       } else {
-        presenter.setList('identicalKeys');
+        presenter.setListCommand.execute('identicalKeys');
       }
 
       TestBed.tick();

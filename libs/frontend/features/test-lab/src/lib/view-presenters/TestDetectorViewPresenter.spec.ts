@@ -8,6 +8,13 @@ import { TestDetectorViewPresenter } from './TestDetectorViewPresenter';
 
 // #endregion
 
+/**
+ * Lets the asynchronous work a command started settle.
+ */
+async function settle(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
 const PRESETS: Array<TestPreset> = [
   {
     id: 'angular',
@@ -100,7 +107,8 @@ describe('TestDetectorViewPresenter', () => {
     const presenter = TestBed.inject(TestDetectorViewPresenter);
 
     // act
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     // assert
     expect(presenter.sampleTabs().map((tab) => tab.fileName)).toEqual(['panel.html', 'panel.ts']);
@@ -112,7 +120,7 @@ describe('TestDetectorViewPresenter', () => {
     expect(presenter.matchesTitle()).toBe('1 match');
 
     // act
-    presenter.pickPreset('lit');
+    presenter.pickPresetCommand.execute('lit');
 
     // assert
     expect(presenter.sampleTabs().map((tab) => tab.fileName)).toEqual(['panel.ts']);
@@ -127,10 +135,11 @@ describe('TestDetectorViewPresenter', () => {
 
     const presenter = TestBed.inject(TestDetectorViewPresenter);
 
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     // act
-    presenter.startPasting();
+    presenter.startPastingCommand.execute();
     presenter.pasteForm.text().value.set('my code');
     await presenter.result.reload();
 
@@ -151,7 +160,8 @@ describe('TestDetectorViewPresenter', () => {
 
     const presenter = TestBed.inject(TestDetectorViewPresenter);
 
-    await presenter.load();
+    presenter.initialize();
+    await settle();
     TestBed.tick();
 
     const asked = request.mock.calls.filter(([method]) => method === 'test.detect').length;
@@ -163,7 +173,7 @@ describe('TestDetectorViewPresenter', () => {
     expect(presenter.matchesTitle()).toBe('251 matches');
 
     // act
-    presenter.showMoreLines();
+    presenter.showMoreLinesCommand.execute();
 
     // assert
     expect(presenter.lines()).toHaveLength(200);
@@ -175,9 +185,9 @@ describe('TestDetectorViewPresenter', () => {
     });
 
     // act
-    presenter.showMoreMatches();
-    presenter.showMoreMatches();
-    presenter.showMoreLines();
+    presenter.showMoreMatchesCommand.execute();
+    presenter.showMoreMatchesCommand.execute();
+    presenter.showMoreLinesCommand.execute();
     TestBed.tick();
 
     // assert
@@ -204,18 +214,19 @@ describe('TestDetectorViewPresenter', () => {
 
       const presenter = TestBed.inject(TestDetectorViewPresenter);
 
-      await presenter.load();
+      presenter.initialize();
+      await settle();
       TestBed.tick();
-      presenter.showMoreLines();
-      presenter.showMoreMatches();
+      presenter.showMoreLinesCommand.execute();
+      presenter.showMoreMatchesCommand.execute();
 
       // act
       if (change === 'sample') {
-        presenter.pickSample('panel.ts');
+        presenter.pickSampleCommand.execute('panel.ts');
       } else if (change === 'preset') {
-        presenter.pickPreset('stencil');
+        presenter.pickPresetCommand.execute('stencil');
       } else {
-        presenter.startPasting();
+        presenter.startPastingCommand.execute();
         presenter.pasteForm.text().value.set(`${sample.content} changed`);
       }
 

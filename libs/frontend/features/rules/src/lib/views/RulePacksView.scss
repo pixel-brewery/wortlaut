@@ -121,12 +121,6 @@
   min-width: 0;
 }
 
-.review {
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--mosaik-layout-space) * 2);
-}
-
 @media (max-height: 800px), (max-width: 1200px) {
   .page {
     padding: calc(var(--mosaik-layout-space) * 2);

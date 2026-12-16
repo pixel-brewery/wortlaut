@@ -3,6 +3,7 @@
 import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { form } from '@angular/forms/signals';
 import { Router } from '@angular/router';
+import { type Command, command, ViewPresenter } from '@pixel-brewery/presenter-angular';
 import type {
   AiProvider,
   GenerateInput,
@@ -20,6 +21,7 @@ import {
   localeName,
   ShellSession,
 } from '@pixel-brewery/wortlaut-frontend-core';
+import type { IValueChange } from '@pixel-brewery/wortlaut-frontend-ui';
 
 // #endregion
 
@@ -64,7 +66,7 @@ export function describeSetupResult(setup: TestTranslation['setups'][number] | u
  * written, and no change set is built. The comparison lives in main, so a reload finds it again.
  */
 @Injectable()
-export class TestTranslationViewPresenter {
+export class TestTranslationViewPresenter extends ViewPresenter {
   // #region Fields
 
   private readonly _api = inject(DesktopApi);
@@ -85,6 +87,17 @@ export class TestTranslationViewPresenter {
   private readonly _result = signal<TestTranslation | null>(null);
   private readonly _message = signal<string | null>(null);
   private _base: GenerateInput | null = null;
+  private readonly _reloadCommand = command<void>(() => void this.load());
+  private readonly _setModelCommand = command<IValueChange<number>>((change) =>
+    this.onExecuteSetModelCommand(change),
+  );
+  private readonly _setTemperatureCommand = command<IValueChange<number>>((change) =>
+    this.onExecuteSetTemperatureCommand(change),
+  );
+  private readonly _runCommand = command<void>(() => void this.run());
+  private readonly _cancelCommand = command<void>(() => void this.cancel());
+  private readonly _addTextCommand = command<void>(() => this.addText());
+  private readonly _useSetupCommand = command<number>((index) => void this.useSetup(index));
 
   // #endregion
 
@@ -94,6 +107,8 @@ export class TestTranslationViewPresenter {
    * Constructs a new instance of the `TestTranslationViewPresenter` class.
    */
   public constructor() {
+    super();
+
     bindShortcuts({ run: () => this.run() });
     const stopListening = this._api.onEvent((event) => {
       if (event.type === 'test.translationUpdated' && event.id === this._result()?.id) {
@@ -281,16 +296,90 @@ export class TestTranslationViewPresenter {
    */
   public readonly message = this._message.asReadonly();
 
+  /**
+   * Gets the command that reads the sample and the providers again.
+   *
+   * @readonly
+   */
+  public get reloadCommand(): Command<void> {
+    return this._reloadCommand;
+  }
+
+  /**
+   * Gets the command that passes on a model typed into a setup, keyed by its index.
+   *
+   * @readonly
+   */
+  public get setModelCommand(): Command<IValueChange<number>> {
+    return this._setModelCommand;
+  }
+
+  /**
+   * Gets the command that passes on a temperature typed into a setup, keyed by its index.
+   *
+   * @readonly
+   */
+  public get setTemperatureCommand(): Command<IValueChange<number>> {
+    return this._setTemperatureCommand;
+  }
+
+  /**
+   * Gets the command that compares the two setups. Nothing is written.
+   *
+   * @readonly
+   */
+  public get runCommand(): Command<void> {
+    return this._runCommand;
+  }
+
+  /**
+   * Gets the command that stops the comparison.
+   *
+   * @readonly
+   */
+  public get cancelCommand(): Command<void> {
+    return this._cancelCommand;
+  }
+
+  /**
+   * Gets the command that adds a text to this sample only.
+   *
+   * @readonly
+   */
+  public get addTextCommand(): Command<void> {
+    return this._addTextCommand;
+  }
+
+  /**
+   * Gets the command that goes to Generate with a setup, by its index.
+   *
+   * @readonly
+   */
+  public get useSetupCommand(): Command<number> {
+    return this._useSetupCommand;
+  }
+
   // #endregion
 
   // #region Methods
+
+  /**
+   * Loads the view when it opens.
+   *
+   * @public
+   * @override
+   */
+  public override initialize(): void {
+    super.initialize();
+    void this.load();
+  }
 
   /**
    * Loads the view: the setup Generate handed over, or the last comparison.
    *
    * @returns When it is loaded.
    */
-  public async load(): Promise<void> {
+  private async load(): Promise<void> {
     const seed = this._handoff.takeTest();
 
     if (seed) {
@@ -342,12 +431,34 @@ export class TestTranslationViewPresenter {
   }
 
   /**
+   * Passes on a model typed into a setup.
+   *
+   * @param change The setup and what its field holds.
+   */
+  private onExecuteSetModelCommand(change: IValueChange<number>): void {
+    this.setSetup(change.key, { model: change.value as string });
+  }
+
+  /**
+   * Passes on a temperature typed into a setup, when it lies between 0 and 1.
+   *
+   * @param change The setup and what its field holds.
+   */
+  private onExecuteSetTemperatureCommand(change: IValueChange<number>): void {
+    const value = Number(change.value);
+
+    if (value >= 0 && value <= 1) {
+      this.setSetup(change.key, { temperature: value });
+    }
+  }
+
+  /**
    * Changes a setup.
    *
    * @param index The setup.
    * @param change What changes.
    */
-  public setSetup(index: number, change: Partial<TestSetup>): void {
+  private setSetup(index: number, change: Partial<TestSetup>): void {
     this._setups.update((setups) =>
       setups.map((setup, position) => (position === index ? { ...setup, ...change } : setup)),
     );
@@ -359,7 +470,7 @@ export class TestTranslationViewPresenter {
    * @param index The setup.
    * @param id The provider.
    */
-  public pickProvider(index: number, id: string): void {
+  private pickProvider(index: number, id: string): void {
     const provider = this.providers.value()?.find((candidate) => candidate.id === id);
 
     if (provider) {
@@ -372,7 +483,7 @@ export class TestTranslationViewPresenter {
    *
    * @returns When main knows.
    */
-  public async run(): Promise<void> {
+  private async run(): Promise<void> {
     if (!this.canRun()) {
       return;
     }
@@ -399,7 +510,7 @@ export class TestTranslationViewPresenter {
    *
    * @returns When main knows.
    */
-  public async cancel(): Promise<void> {
+  private async cancel(): Promise<void> {
     const id = this._result()?.id;
 
     if (id) {
@@ -410,7 +521,7 @@ export class TestTranslationViewPresenter {
   /**
    * Adds a text to this sample only.
    */
-  public addText(): void {
+  private addText(): void {
     const text = this._model().text.trim();
 
     if (text) {
@@ -428,7 +539,7 @@ export class TestTranslationViewPresenter {
    * @param index The setup.
    * @returns When it is open.
    */
-  public async useSetup(index: number): Promise<void> {
+  private async useSetup(index: number): Promise<void> {
     const setup = this._setups()[index];
     const { locale, namespace, instructions } = this._model();
 

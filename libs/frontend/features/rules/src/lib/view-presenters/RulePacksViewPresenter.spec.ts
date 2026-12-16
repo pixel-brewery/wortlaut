@@ -3,15 +3,36 @@
 import { TestBed } from '@angular/core/testing';
 import type { RulePackEntry, RulePackUpdate } from '@pixel-brewery/wortlaut-contracts';
 import { DesktopApi } from '@pixel-brewery/wortlaut-frontend-core';
+import { Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  accessBadges,
-  RulePacksViewPresenter,
-  shortHash,
-  sourceRows,
-} from './RulePacksViewPresenter';
+import type { IRulePackUpdateDialogData } from '../contracts/IRulePackUpdateDialogData';
+import { RulePackUpdateReviewer } from '../services/RulePackUpdateReviewer';
+import { shortHash } from '../utils/shortHash';
+import { accessBadges, RulePacksViewPresenter, sourceRows } from './RulePacksViewPresenter';
+
+vi.mock('../services/RulePackUpdateReviewer', () => ({
+  RulePackUpdateReviewer: class RulePackUpdateReviewer {},
+}));
+
+vi.mock('@pixel-brewery/mosaik-elements-angular/cdk/overlays', async () => {
+  const { InjectionToken } = await import('@angular/core');
+  const cancel = (reason: string) => (result?: unknown) => ({ reason, result });
+
+  return {
+    Cancel: { positive: cancel('positive'), negative: cancel('negative'), none: cancel('none') },
+    DIALOG_REF: new InjectionToken('DIALOG_REF'),
+    DIALOG_REF_DATA: new InjectionToken('DIALOG_REF_DATA'),
+  };
+});
 
 // #endregion
+
+/**
+ * Lets the asynchronous work a command started settle.
+ */
+async function settle(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
 
 const HASH = `sha256:${'a'.repeat(60)}7d36`;
 const BUILT_IN: RulePackEntry = {
@@ -117,14 +138,34 @@ function setUp(list: Array<RulePackEntry> = [BUILT_IN, PACK], update: RulePackUp
     }
   });
 
+  const closed = new Subject<unknown>();
+  const dialog = { closed, close: vi.fn(() => closed.next({})) };
+  const review = vi.fn((_data: IRulePackUpdateDialogData) => dialog);
+
   TestBed.configureTestingModule({
     providers: [
       RulePacksViewPresenter,
       { provide: DesktopApi, useValue: { request, onEvent: () => () => undefined } },
+      { provide: RulePackUpdateReviewer, useValue: { review } },
     ],
   });
 
-  return { presenter: TestBed.inject(RulePacksViewPresenter), request };
+  const presenter = TestBed.inject(RulePacksViewPresenter);
+
+  return {
+    presenter,
+    request,
+    review,
+    dialog,
+    load: async () => {
+      presenter.initialize();
+      await settle();
+    },
+    pick: async (id: string) => {
+      presenter.pickCommand.execute(id);
+      await settle();
+    },
+  };
 }
 
 describe('RulePacksViewPresenter', () => {
@@ -135,12 +176,12 @@ describe('RulePacksViewPresenter', () => {
   it('bounds installed packs and reaches the last pack without changing the selected rule scope', async () => {
     // arrange
     const packs = Array.from({ length: 60 }, (_, index) => ({ ...PACK, id: `pack-${index}` }));
-    const { presenter } = setUp([BUILT_IN, ...packs]);
-    await presenter.load();
+    const { presenter, load, pick } = setUp([BUILT_IN, ...packs]);
+    await load();
     expect(presenter.visiblePacks()).toHaveLength(50);
 
     // act
-    presenter.showMorePacks();
+    presenter.showMorePacksCommand.execute();
 
     // assert
     expect(presenter.visiblePacks().at(-1)?.id).toBe('pack-59');
@@ -154,24 +195,24 @@ describe('RulePacksViewPresenter', () => {
       ...PACK.rules[0],
       id: `rule-${index}`,
     }));
-    const { presenter } = setUp([
+    const { presenter, load, pick } = setUp([
       BUILT_IN,
       { ...PACK, rules },
       { ...PACK, id: 'other-pack', rules },
     ]);
-    await presenter.load();
-    await presenter.pick('message-checks');
+    await load();
+    await pick('message-checks');
     expect(presenter.visibleRules()).toHaveLength(100);
 
     // act
-    presenter.showMoreRules();
+    presenter.showMoreRulesCommand.execute();
 
     // assert
     expect(presenter.visibleRules().at(-1)?.id).toBe('rule-149');
     expect(presenter.rules()).toHaveLength(150);
 
     // act
-    await presenter.pick('other-pack');
+    await pick('other-pack');
 
     // assert
     expect(presenter.visibleRules()).toHaveLength(100);
@@ -180,11 +221,11 @@ describe('RulePacksViewPresenter', () => {
 
   it('shows the packs, and asks the source of a pack it selects', async () => {
     // arrange
-    const { presenter, request } = setUp();
+    const { presenter, request, load, pick } = setUp();
 
     // act
-    await presenter.load();
-    await presenter.pick('message-checks');
+    await load();
+    await pick('message-checks');
 
     // assert
     expect(presenter.packs().map((pack) => [pack.name, pack.count, pack.isSelected])).toEqual([
@@ -203,10 +244,10 @@ describe('RulePacksViewPresenter', () => {
 
   it('never asks a source about the built-in rules', async () => {
     // arrange
-    const { presenter, request } = setUp([BUILT_IN]);
+    const { presenter, request, load, pick } = setUp([BUILT_IN]);
 
     // act
-    await presenter.load();
+    await load();
 
     // assert
     expect(request).not.toHaveBeenCalledWith('rulePack.checkUpdate', expect.anything());
@@ -225,11 +266,12 @@ describe('RulePacksViewPresenter', () => {
         foundHash: `sha256:${'f'.repeat(64)}`,
       },
     };
-    const { presenter, request } = setUp([BUILT_IN, refused]);
+    const { presenter, request, load, pick } = setUp([BUILT_IN, refused]);
 
     // act
-    await presenter.load();
-    await presenter.setEnabled(true);
+    await load();
+    presenter.enableCommand.execute();
+    await settle();
 
     // assert
     expect(presenter.selected()?.id).toBe('message-checks');
@@ -242,19 +284,27 @@ describe('RulePacksViewPresenter', () => {
 
   it('sets a severity through a change, and ignores a select that reports what it was bound to', async () => {
     // arrange
-    const { presenter, request } = setUp();
+    const { presenter, request, load, pick } = setUp();
 
-    await presenter.load();
-    await presenter.pick('message-checks');
+    await load();
+    await pick('message-checks');
 
     // act
-    await presenter.setSeverity('icu-syntax', 'error');
+    presenter.setSeverityCommand.execute({
+      key: 'icu-syntax',
+      value: { newValue: { value: 'error' } },
+    });
+    await settle();
 
     // assert
     expect(request).not.toHaveBeenCalledWith('rulePack.setSeverity', expect.anything());
 
     // act
-    await presenter.setSeverity('icu-syntax', 'warning');
+    presenter.setSeverityCommand.execute({
+      key: 'icu-syntax',
+      value: { newValue: { value: 'warning' } },
+    });
+    await settle();
 
     // assert
     expect(request).toHaveBeenCalledWith('rulePack.setSeverity', {
@@ -267,15 +317,19 @@ describe('RulePacksViewPresenter', () => {
 
   it('builds a select anew after a write, so it shows where the rule stands', async () => {
     // arrange
-    const { presenter } = setUp();
+    const { presenter, load, pick } = setUp();
 
-    await presenter.load();
-    await presenter.pick('message-checks');
+    await load();
+    await pick('message-checks');
 
     const before = presenter.rules()[0].track;
 
     // act
-    await presenter.setSeverity('icu-syntax', 'off');
+    presenter.setSeverityCommand.execute({
+      key: 'icu-syntax',
+      value: { newValue: { value: 'off' } },
+    });
+    await settle();
 
     // assert
     expect(presenter.rules()[0].track).not.toBe(before);
@@ -283,14 +337,16 @@ describe('RulePacksViewPresenter', () => {
 
   it('turns a pack off, and ignores a switch that reports what it was bound to', async () => {
     // arrange
-    const { presenter, request } = setUp();
+    const { presenter, request, load, pick } = setUp();
 
-    await presenter.load();
-    await presenter.pick('message-checks');
+    await load();
+    await pick('message-checks');
 
     // act
-    await presenter.setEnabled(true);
-    await presenter.setEnabled(false);
+    presenter.enableCommand.execute();
+    await settle();
+    presenter.disableCommand.execute();
+    await settle();
 
     // assert
     expect(request.mock.calls.filter(([method]) => method === 'rulePack.setEnabled')).toEqual([
@@ -298,41 +354,90 @@ describe('RulePacksViewPresenter', () => {
     ]);
   });
 
-  it('writes an update only after its review was approved', async () => {
+  it('ignores a select that reports something other than a severity', async () => {
     // arrange
-    const { presenter, request } = setUp();
+    const { presenter, request, load, pick } = setUp();
 
-    await presenter.load();
-    await presenter.pick('message-checks');
+    await load();
+    await pick('message-checks');
 
     // act
-    presenter.openReview();
+    presenter.setSeverityCommand.execute({ key: 'icu-syntax', value: { newValue: null } });
+    presenter.setSeverityCommand.execute({
+      key: 'icu-syntax',
+      value: { newValue: { value: 'x' } },
+    });
+    await settle();
 
     // assert
-    expect(presenter.reviewing()?.packId).toBe('message-checks');
-    expect(presenter.reviewPin()).toEqual([
-      { label: 'New commit', value: '7e21c04' },
-      { label: 'New content hash', value: shortHash(HASH) },
-    ]);
+    expect(request).not.toHaveBeenCalledWith('rulePack.setSeverity', expect.anything());
+  });
+
+  it('writes an update only after its review was approved, and then closes the review', async () => {
+    // arrange
+    const { presenter, request, review, dialog, load, pick } = setUp();
+
+    await load();
+    await pick('message-checks');
+
+    // act
+    presenter.openReviewCommand.execute();
+
+    // assert
+    expect(review).toHaveBeenCalledTimes(1);
+    const data = review.mock.calls[0][0];
+    expect(data.update.packId).toBe('message-checks');
+    expect(data.dryRun()).toBe(true);
     expect(request).not.toHaveBeenCalledWith('rulePack.update', expect.anything());
 
     // act
-    presenter.closeReview();
+    presenter.openReviewCommand.execute();
 
     // assert
-    expect(presenter.reviewing()).toBeNull();
-    expect(request).not.toHaveBeenCalledWith('rulePack.update', expect.anything());
+    expect(review).toHaveBeenCalledTimes(1);
 
     // act
-    presenter.openReview();
-    await presenter.approveUpdate();
+    await data.approve();
 
     // assert
     expect(request).toHaveBeenCalledWith('rulePack.update', {
       workspaceId: 'w1',
       updateId: 'update-1',
     });
-    expect(presenter.reviewing()).toBeNull();
+    expect(dialog.close).toHaveBeenCalled();
+    expect(presenter.busy()).toBe(false);
+  });
+
+  it('opens the review again after Not now', async () => {
+    // arrange
+    const { presenter, request, review, dialog, load, pick } = setUp();
+
+    await load();
+    await pick('message-checks');
+    presenter.openReviewCommand.execute();
+
+    // act
+    dialog.closed.next({ reason: 'negative' });
+    presenter.openReviewCommand.execute();
+
+    // assert
+    expect(review).toHaveBeenCalledTimes(2);
+    expect(request).not.toHaveBeenCalledWith('rulePack.update', expect.anything());
+  });
+
+  it('closes the review with the view', async () => {
+    // arrange
+    const { presenter, dialog, load, pick } = setUp();
+
+    await load();
+    await pick('message-checks');
+    presenter.openReviewCommand.execute();
+
+    // act
+    presenter.dispose();
+
+    // assert
+    expect(dialog.close).toHaveBeenCalledTimes(1);
   });
 });
 
