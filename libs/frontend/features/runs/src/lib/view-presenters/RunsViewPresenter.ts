@@ -12,6 +12,7 @@ import {
   ShellSession,
   surfaceName,
 } from '@pixel-brewery/wortlaut-frontend-core';
+import { type Command, command, ViewPresenter } from '@pixel-brewery/presenter-angular';
 
 // #endregion
 
@@ -91,6 +92,19 @@ export function describeChange(change: RunChange): string {
 }
 
 /**
+ * Writes where and when a run happened.
+ *
+ * @param run The run.
+ * @param now The moment the history was read.
+ * @returns For example `Desktop app · dry run · 2 min ago`.
+ */
+export function describeRunWhen(run: RunSummary, now: Date): string {
+  return [surfaceName(run.surface, run.client), runModeTag(run), formatInstant(run.startedAt, now)]
+    .filter((part) => part !== null)
+    .join(' · ');
+}
+
+/**
  * Says why a run has no files.
  *
  * @param run The run.
@@ -114,7 +128,7 @@ export function noChangesReason(run: Pick<RunDetail, 'command' | 'dryRun' | 'sta
  * Owns the Runs view: the history of the open project and the details of the selected run.
  */
 @Injectable()
-export class RunsViewPresenter {
+export class RunsViewPresenter extends ViewPresenter {
   // #region Fields
 
   private readonly _api = inject(DesktopApi);
@@ -129,6 +143,19 @@ export class RunsViewPresenter {
   private readonly _copied = signal(false);
   private readonly _now = signal(new Date());
   private readonly _message = signal<string | null>(null);
+  private readonly _reloadCommand = command<void>(() => void this.load());
+  private readonly _reloadDetailCommand = command<void>(() => void this.detail.reload());
+  private readonly _selectCommand = command<string>((id) => void this.select(id));
+  private readonly _showMoreRunsCommand = command<void>(() =>
+    this._runLimit.update((limit) => limit + PAGE_SIZE),
+  );
+  private readonly _showMoreChangesCommand = command<void>(() =>
+    this._changeLimit.update((limit) => limit + PAGE_SIZE),
+  );
+  private readonly _openTabCommand = command<RunTab>((tab) => this._tab.set(tab));
+  private readonly _copyCommand = command<void>(() => void this.onExecuteCopyCommand());
+  private readonly _runAgainCommand = command<void>(() => void this.onExecuteRunAgainCommand());
+  private readonly _cancelCommand = command<string>((runId) => void this._center.cancel(runId));
   private _seenFinished = 0;
 
   // #endregion
@@ -139,6 +166,8 @@ export class RunsViewPresenter {
    * Constructs a new instance of the `RunsViewPresenter` class.
    */
   public constructor() {
+    super();
+
     // A run that ends joins the history, with its log and its changes.
     effect(() => {
       const finished = this._center.finished();
@@ -226,6 +255,13 @@ export class RunsViewPresenter {
   public readonly copied = this._copied.asReadonly();
 
   /**
+   * Gets the moment the history was read, against which its times are told.
+   *
+   * @readonly
+   */
+  public readonly now = this._now.asReadonly();
+
+  /**
    * Gets the line below the title of the details.
    *
    * @readonly
@@ -234,7 +270,7 @@ export class RunsViewPresenter {
     const run = this.detail.value();
 
     return run
-      ? [this.whenOf(run), formatDuration(run.durationMs), run.detail]
+      ? [describeRunWhen(run, this._now()), formatDuration(run.durationMs), run.detail]
           .filter((part) => part.length > 0)
           .join(' · ')
       : '';
@@ -295,16 +331,108 @@ export class RunsViewPresenter {
     return run ? noChangesReason(run) : '';
   });
 
+  /**
+   * Gets the command that reads the history and the selected run again.
+   *
+   * @readonly
+   */
+  public get reloadCommand(): Command<void> {
+    return this._reloadCommand;
+  }
+
+  /**
+   * Gets the command that reads the selected run again.
+   *
+   * @readonly
+   */
+  public get reloadDetailCommand(): Command<void> {
+    return this._reloadDetailCommand;
+  }
+
+  /**
+   * Gets the command that selects a run by its id.
+   *
+   * @readonly
+   */
+  public get selectCommand(): Command<string> {
+    return this._selectCommand;
+  }
+
+  /**
+   * Gets the command that shows the next portion of stored run summaries.
+   *
+   * @readonly
+   */
+  public get showMoreRunsCommand(): Command<void> {
+    return this._showMoreRunsCommand;
+  }
+
+  /**
+   * Gets the command that shows the next portion of the selected run's changed files.
+   *
+   * @readonly
+   */
+  public get showMoreChangesCommand(): Command<void> {
+    return this._showMoreChangesCommand;
+  }
+
+  /**
+   * Gets the command that opens a tab of the details.
+   *
+   * @readonly
+   */
+  public get openTabCommand(): Command<RunTab> {
+    return this._openTabCommand;
+  }
+
+  /**
+   * Gets the command that copies the equivalent command, which holds no secrets.
+   *
+   * @readonly
+   */
+  public get copyCommand(): Command<void> {
+    return this._copyCommand;
+  }
+
+  /**
+   * Gets the command that starts the selected run again from its stored options, under the current dry run.
+   *
+   * @readonly
+   */
+  public get runAgainCommand(): Command<void> {
+    return this._runAgainCommand;
+  }
+
+  /**
+   * Gets the command that stops a run that is going on, by its id.
+   *
+   * @readonly
+   */
+  public get cancelCommand(): Command<string> {
+    return this._cancelCommand;
+  }
+
   // #endregion
 
   // #region Methods
+
+  /**
+   * Loads the history when the view opens.
+   *
+   * @public
+   * @override
+   */
+  public override initialize(): void {
+    super.initialize();
+    void this.load();
+  }
 
   /**
    * Loads the history and selects the newest run when none is named.
    *
    * @returns When it is loaded.
    */
-  public async load(): Promise<void> {
+  private async load(): Promise<void> {
     await this._center.connect();
     this._seenFinished = this._center.finished();
     this._now.set(new Date());
@@ -325,7 +453,7 @@ export class RunsViewPresenter {
    * @param id The run.
    * @returns When its details are loaded.
    */
-  public async select(id: string): Promise<void> {
+  private async select(id: string): Promise<void> {
     this._selectedId.set(id);
     this._changeLimit.set(PAGE_SIZE);
     await this._router.navigate(['/runs', id]);
@@ -333,34 +461,11 @@ export class RunsViewPresenter {
   }
 
   /**
-   * Shows the next portion of stored run summaries.
-   */
-  public showMoreRuns(): void {
-    this._runLimit.update((limit) => limit + PAGE_SIZE);
-  }
-
-  /**
-   * Shows the next portion of the selected run's changed files.
-   */
-  public showMoreChanges(): void {
-    this._changeLimit.update((limit) => limit + PAGE_SIZE);
-  }
-
-  /**
-   * Opens a tab.
-   *
-   * @param tab The tab.
-   */
-  public openTab(tab: RunTab): void {
-    this._tab.set(tab);
-  }
-
-  /**
-   * Copies the equivalent command, which holds no secrets.
+   * Copies the equivalent command and says so for a moment.
    *
    * @returns When it is copied.
    */
-  public async copyCommand(): Promise<void> {
+  private async onExecuteCopyCommand(): Promise<void> {
     const run = this.detail.value();
 
     if (run) {
@@ -373,11 +478,11 @@ export class RunsViewPresenter {
   }
 
   /**
-   * Starts a run again from its stored options, under the current dry run.
+   * Starts the selected run again. The new run is selected when it has ended.
    *
-   * @returns When it started. The new run is selected when it has ended.
+   * @returns When it started.
    */
-  public async runAgain(): Promise<void> {
+  private async onExecuteRunAgainCommand(): Promise<void> {
     const run = this.detail.value();
 
     if (run) {
@@ -391,42 +496,6 @@ export class RunsViewPresenter {
         this._message.set(error instanceof Error ? error.message : String(error));
       }
     }
-  }
-
-  /**
-   * Stops a run that is going on.
-   *
-   * @param runId The run.
-   * @returns When main knows.
-   */
-  public async cancel(runId: string): Promise<void> {
-    await this._center.cancel(runId);
-  }
-
-  /**
-   * Writes the state badge of a run.
-   *
-   * @param run The run.
-   * @returns The badge.
-   */
-  public badgeOf(run: RunSummary): ReturnType<typeof runStateBadge> {
-    return runStateBadge(run);
-  }
-
-  /**
-   * Writes where and when a run happened.
-   *
-   * @param run The run.
-   * @returns For example `Desktop app · dry run · 2 min ago`.
-   */
-  public whenOf(run: RunSummary): string {
-    return [
-      surfaceName(run.surface, run.client),
-      runModeTag(run),
-      formatInstant(run.startedAt, this._now()),
-    ]
-      .filter((part) => part !== null)
-      .join(' · ');
   }
 
   // #endregion

@@ -1,6 +1,6 @@
 // #region Imports
 
-import { ChangeDetectionStrategy, Component, inject, type OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { BadgeComponent } from '@pixel-brewery/mosaik-elements-angular/components/badge';
 import { ButtonComponent } from '@pixel-brewery/mosaik-elements-angular/components/button';
 import { CardComponent } from '@pixel-brewery/mosaik-elements-angular/components/card';
@@ -23,6 +23,9 @@ import {
   RunProgressComponent,
   TextWindowComponent,
 } from '@pixel-brewery/wortlaut-frontend-ui';
+import { CommandDirective, provideViewPresenter, View } from '@pixel-brewery/presenter-angular';
+import { RunStateBadgePipe } from '../pipes/RunStateBadgePipe';
+import { RunWhenPipe } from '../pipes/RunWhenPipe';
 import { RunsViewPresenter } from '../view-presenters/RunsViewPresenter';
 
 // #endregion
@@ -38,6 +41,7 @@ import { RunsViewPresenter } from '../view-presenters/RunsViewPresenter';
     ButtonComponent,
     CardComponent,
     CodexFileAccessNoticeComponent,
+    CommandDirective,
     EmptyStateComponent,
     FailureStateComponent,
     ListComponent,
@@ -47,36 +51,15 @@ import { RunsViewPresenter } from '../view-presenters/RunsViewPresenter';
     MessageComponent,
     SplitComponent,
     RunProgressComponent,
+    RunStateBadgePipe,
+    RunWhenPipe,
     TabStripComponent,
     TabStripItemComponent,
     TextWindowComponent,
   ],
-  providers: [RunsViewPresenter],
+  providers: [provideViewPresenter(RunsViewPresenter)],
   templateUrl: './RunsView.html',
   styleUrl: './RunsView.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class RunsView implements OnInit {
-  // #region Properties
-
-  /**
-   * Gets the presenter.
-   *
-   * @readonly
-   */
-  protected readonly presenter = inject(RunsViewPresenter);
-
-  // #endregion
-
-  // #region Methods
-
-  /**
-   * @public
-   * @override
-   */
-  public ngOnInit(): void {
-    void this.presenter.load();
-  }
-
-  // #endregion
-}
+export class RunsView extends View<RunsViewPresenter> {}

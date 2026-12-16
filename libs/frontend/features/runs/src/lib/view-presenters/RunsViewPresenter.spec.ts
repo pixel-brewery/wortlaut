@@ -7,6 +7,7 @@ import { DesktopApi, ShellSession } from '@pixel-brewery/wortlaut-frontend-core'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   describeChange,
+  describeRunWhen,
   noChangesReason,
   runModeTag,
   runStateBadge,
@@ -14,6 +15,17 @@ import {
 } from './RunsViewPresenter';
 
 // #endregion
+
+/**
+ * Lets the asynchronous work a command started settle.
+ */
+async function settle(): Promise<void> {
+  if (vi.isFakeTimers()) {
+    await vi.advanceTimersByTimeAsync(0);
+  } else {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
 
 const RUN: RunSummary = {
   id: 'r1',
@@ -113,6 +125,10 @@ function setUp(
 
   return {
     presenter: TestBed.inject(RunsViewPresenter),
+    load: async () => {
+      TestBed.inject(RunsViewPresenter).initialize();
+      await settle();
+    },
     session: TestBed.inject(ShellSession),
     request,
     navigate,
@@ -192,12 +208,12 @@ describe('RunsViewPresenter', () => {
   it('shows a bounded history and keeps its oldest retained entry reachable', async () => {
     // arrange
     const runs = Array.from({ length: 150 }, (_, index) => ({ ...RUN, id: `r${index}` }));
-    const { presenter } = setUp({ runs });
-    await presenter.load();
+    const { presenter, load } = setUp({ runs });
+    await load();
     expect(presenter.rows()).toHaveLength(100);
 
     // act
-    presenter.showMoreRuns();
+    presenter.showMoreRunsCommand.execute();
 
     // assert
     expect(presenter.rows().at(-1)?.id).toBe('r149');
@@ -210,13 +226,13 @@ describe('RunsViewPresenter', () => {
       ...DETAIL.changes[0],
       file: `catalog-${index}.json`,
     }));
-    const { presenter } = setUp({ detail: { ...DETAIL, changes } });
-    await presenter.load();
+    const { presenter, load } = setUp({ detail: { ...DETAIL, changes } });
+    await load();
     expect(presenter.changes()).toHaveLength(100);
 
     // act
-    presenter.showMoreChanges();
-    presenter.showMoreChanges();
+    presenter.showMoreChangesCommand.execute();
+    presenter.showMoreChangesCommand.execute();
 
     // assert
     expect(presenter.changes().at(-1)?.file).toBe('catalog-204.json');
@@ -231,12 +247,13 @@ describe('RunsViewPresenter', () => {
       ...DETAIL.changes[0],
       file: `catalog-${index}.json`,
     }));
-    const { presenter } = setUp({ detail: { ...DETAIL, changes } });
-    await presenter.load();
-    presenter.showMoreChanges();
+    const { presenter, load } = setUp({ detail: { ...DETAIL, changes } });
+    await load();
+    presenter.showMoreChangesCommand.execute();
 
     // act
-    await presenter.select('r2');
+    presenter.selectCommand.execute('r2');
+    await settle();
 
     // assert
     expect(presenter.changes()).toHaveLength(100);
@@ -244,9 +261,9 @@ describe('RunsViewPresenter', () => {
   });
 
   it('lists the runs of every project without an open project', async () => {
-    const { presenter, request } = setUp();
+    const { presenter, load, request } = setUp();
 
-    await presenter.load();
+    await load();
 
     expect(request).toHaveBeenCalledWith('run.list', { projectId: null, limit: null });
     expect(presenter.runs.value()).toHaveLength(2);
@@ -257,16 +274,19 @@ describe('RunsViewPresenter', () => {
 
     await session.refresh();
 
-    expect(presenter.whenOf({ ...RUN, surface: 'mcp', client: 'Claude Code', dryRun: false })).toBe(
-      'Claude Code via MCP · 2 min ago',
-    );
+    expect(
+      describeRunWhen(
+        { ...RUN, surface: 'mcp', client: 'Claude Code', dryRun: false },
+        presenter.now(),
+      ),
+    ).toBe('Claude Code via MCP · 2 min ago');
   });
 
   it('reads the history again when another process recorded a run', async () => {
-    const { presenter, session, request, emit } = setUp();
+    const { presenter, load, session, request, emit } = setUp();
 
     await session.refresh();
-    await presenter.load();
+    await load();
     request.mockClear();
 
     emit({ type: 'runs.updated' });
@@ -278,10 +298,10 @@ describe('RunsViewPresenter', () => {
   });
 
   it('selects the newest run when none is named', async () => {
-    const { presenter, session, request } = setUp();
+    const { presenter, load, session, request } = setUp();
 
     await session.refresh();
-    await presenter.load();
+    await load();
 
     expect(request).toHaveBeenCalledWith('run.list', { projectId: 'p1', limit: null });
     expect(presenter.selectedId()).toBe('r1');
@@ -289,66 +309,67 @@ describe('RunsViewPresenter', () => {
   });
 
   it('opens the run the route names', async () => {
-    const { presenter, session, request } = setUp({ param: 'r2' });
+    const { presenter, load, session, request } = setUp({ param: 'r2' });
 
     await session.refresh();
-    await presenter.load();
+    await load();
 
     expect(presenter.selectedId()).toBe('r2');
     expect(request).toHaveBeenCalledWith('run.get', { runId: 'r2' });
   });
 
   it('has no details without runs', async () => {
-    const { presenter, session, request } = setUp({ runs: [] });
+    const { presenter, load, session, request } = setUp({ runs: [] });
 
     await session.refresh();
-    await presenter.load();
+    await load();
 
     expect(presenter.detail.value()).toBeNull();
     expect(request).not.toHaveBeenCalledWith('run.get', expect.anything());
   });
 
   it('writes the line of the details', async () => {
-    const { presenter, session } = setUp();
+    const { presenter, load, session } = setUp();
 
     await session.refresh();
-    await presenter.load();
+    await load();
 
     expect(presenter.detailLine()).toBe('CLI · dry run · 2 min ago · 1.8 s · Ascending');
   });
 
   it('shows the log, the configuration and the changes by tab', async () => {
-    const { presenter, session } = setUp({
+    const { presenter, load, session } = setUp({
       detail: { ...DETAIL, droppedLogEntries: 3, failure: 'It failed.' },
     });
 
     await session.refresh();
-    await presenter.load();
+    await load();
 
     expect(presenter.code()).toBe('3 earlier log entries were dropped.\nSorting\nIt failed.');
 
-    presenter.openTab('configuration');
+    presenter.openTabCommand.execute('configuration');
     expect(presenter.code()).toBe('{ "cwd": "~/shop" }');
 
-    presenter.openTab('changes');
+    presenter.openTabCommand.execute('changes');
     expect(presenter.changes()).toEqual([{ file: 'lang.de.json', text: 'Would be written' }]);
   });
 
   it('says when a run logged nothing', async () => {
-    const { presenter, session } = setUp({ detail: { ...DETAIL, log: '' } });
+    const { presenter, load, session } = setUp({ detail: { ...DETAIL, log: '' } });
 
     await session.refresh();
-    await presenter.load();
+    await load();
 
     expect(presenter.code()).toBe('This run logged nothing.');
   });
 
   it('selects another run and keeps the route with it', async () => {
-    const { presenter, session, navigate, request } = setUp();
+    const { presenter, load, session, navigate, request } = setUp();
 
     await session.refresh();
-    await presenter.load();
-    await presenter.select('r2');
+    await load();
+    presenter.selectCommand.execute('r2');
+    await settle();
 
     expect(navigate).toHaveBeenCalledWith(['/runs', 'r2']);
     expect(request).toHaveBeenLastCalledWith('run.get', { runId: 'r2' });
@@ -357,11 +378,12 @@ describe('RunsViewPresenter', () => {
   it('copies the equivalent command and says so for a moment', async () => {
     vi.useFakeTimers();
 
-    const { presenter, session, request } = setUp();
+    const { presenter, load, session, request } = setUp();
 
     await session.refresh();
-    await presenter.load();
-    await presenter.copyCommand();
+    await load();
+    presenter.copyCommand.execute();
+    await settle();
 
     expect(request).toHaveBeenCalledWith('clipboard.writeText', {
       text: 'npx wortlaut sort --dry-run',
@@ -376,7 +398,7 @@ describe('RunsViewPresenter', () => {
 
   it('starts a stored run again and cancels one that is going on', async () => {
     // arrange
-    const { presenter, session, request } = setUp({
+    const { presenter, load, session, request } = setUp({
       active: [
         {
           id: 'live',
@@ -397,14 +419,15 @@ describe('RunsViewPresenter', () => {
     });
 
     await session.refresh();
-    await presenter.load();
+    await load();
 
     // assert
     expect(presenter.active().map((run) => run.id)).toEqual(['live']);
 
     // act
-    await presenter.runAgain();
-    await presenter.cancel('live');
+    presenter.runAgainCommand.execute();
+    presenter.cancelCommand.execute('live');
+    await settle();
 
     // assert
     expect(request).toHaveBeenCalledWith('run.repeat', { runId: 'r1' });

@@ -20,7 +20,11 @@
             @for (run of presenter.active(); track run.id) {
               <div class="live-run">
                 <code class="inline strong">{{ run.title }}</code>
-                <wortlaut-run-progress [run]="run" (cancel)="presenter.cancel(run.id)" />
+                <wortlaut-run-progress
+                  [run]="run"
+                  [presenterCommand]="{ cancel: presenter.cancelCommand }"
+                  [presenterCommandParameter]="run.id"
+                />
               </div>
             }
           </div>
@@ -31,28 +35,30 @@
           <wortlaut-failure-state
             header="The runs could not be read"
             [message]="presenter.runs.error()"
-            (retry)="presenter.load()"
+            [presenterCommand]="{ retry: presenter.reloadCommand }"
           />
         } @else if (presenter.runs.value()?.length) {
           <mosaik-list>
             @for (run of presenter.rows(); track run.id) {
               <mosaik-list-item
                 [isSelected]="run.id === presenter.selectedId()"
-                (click)="presenter.select(run.id)"
+                [presenterCommand]="{ click: presenter.selectCommand }"
+                [presenterCommandParameter]="run.id"
               >
+                @let badge = run | runStateBadge;
                 <div class="run-row">
                   <span class="run-head">
                     <code class="inline strong">{{ run.title }}</code>
                     <mosaik-badge
                       appearance="soft"
-                      [label]="presenter.badgeOf(run).label"
-                      [variant]="presenter.badgeOf(run).variant"
+                      [label]="badge.label"
+                      [variant]="badge.variant"
                     />
                   </span>
                   @if (run.detail) {
                     <span class="note">{{ run.detail }}</span>
                   }
-                  <span class="note">{{ presenter.whenOf(run) }}</span>
+                  <span class="note">{{ run | runWhen: presenter.now() }}</span>
                 </div>
               </mosaik-list-item>
             }
@@ -63,7 +69,7 @@
               appearance="plain"
               size="small"
               test-id="runs-more-items"
-              (click)="presenter.showMoreRuns()"
+              [presenterCommand]="{ click: presenter.showMoreRunsCommand }"
             />
           }
         }
@@ -82,7 +88,7 @@
         <wortlaut-failure-state
           header="This run could not be read"
           [message]="presenter.detail.error()"
-          (retry)="presenter.detail.reload()"
+          [presenterCommand]="{ retry: presenter.reloadDetailCommand }"
         />
       } @else if (presenter.detail.value(); as run) {
         <div class="details-head">
@@ -95,7 +101,7 @@
               variant="neutral"
               appearance="outline"
               [label]="presenter.copied() ? 'Copied' : 'Copy command'"
-              (click)="presenter.copyCommand()"
+              [presenterCommand]="{ click: presenter.copyCommand }"
             />
             <mosaik-button
               label="Run again"
@@ -108,7 +114,7 @@
                   : 'This command cannot start again'
               "
               [disabled]="!run.canRepeat"
-              (click)="presenter.runAgain()"
+              [presenterCommand]="{ click: presenter.runAgainCommand }"
             />
           </div>
         </div>
@@ -126,17 +132,20 @@
           <mosaik-tab-strip-item
             label="Log"
             [isSelected]="presenter.tab() === 'log'"
-            (click)="presenter.openTab('log')"
+            [presenterCommand]="{ click: presenter.openTabCommand }"
+            [presenterCommandParameter]="'log'"
           />
           <mosaik-tab-strip-item
             label="Changes"
             [isSelected]="presenter.tab() === 'changes'"
-            (click)="presenter.openTab('changes')"
+            [presenterCommand]="{ click: presenter.openTabCommand }"
+            [presenterCommandParameter]="'changes'"
           />
           <mosaik-tab-strip-item
             label="Configuration"
             [isSelected]="presenter.tab() === 'configuration'"
-            (click)="presenter.openTab('configuration')"
+            [presenterCommand]="{ click: presenter.openTabCommand }"
+            [presenterCommandParameter]="'configuration'"
           />
         </mosaik-tab-strip>
 
@@ -163,7 +172,7 @@
                     appearance="plain"
                     size="small"
                     test-id="runs-more-files"
-                    (click)="presenter.showMoreChanges()"
+                    [presenterCommand]="{ click: presenter.showMoreChangesCommand }"
                   />
                 </div>
               }
@@ -173,7 +182,7 @@
               class="framed"
               test-id="runs-text"
               [text]="presenter.code()"
-              [pageKey]="run.id + ':' + presenter.tab()"
+              [pageKey]="`${run.id}:${presenter.tab()}`"
             />
           }
         </div>
