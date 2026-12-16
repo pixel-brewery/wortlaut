@@ -1,6 +1,6 @@
 // #region Imports
 
-import { ChangeDetectionStrategy, Component, inject, type OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { BadgeComponent } from '@pixel-brewery/mosaik-elements-angular/components/badge';
 import { ButtonComponent } from '@pixel-brewery/mosaik-elements-angular/components/button';
 import {
@@ -24,7 +24,9 @@ import {
   TableHeaderComponent,
   TableHeaderRowComponent,
 } from '@pixel-brewery/mosaik-elements-angular/components/table';
+import { CommandDirective, provideViewPresenter, View } from '@pixel-brewery/presenter-angular';
 import {
+  ActivateCommandDirective,
   DryRunNoticeComponent,
   FailureStateComponent,
   LoadingStateComponent,
@@ -43,11 +45,13 @@ import { TransformViewPresenter } from '../view-presenters/TransformViewPresente
   selector: 'wortlaut-transform',
   host: { class: 'page-frame' },
   imports: [
+    ActivateCommandDirective,
     BadgeComponent,
     ButtonComponent,
     CardComponent,
     CardHeaderComponent,
     CheckboxComponent,
+    CommandDirective,
     DryRunNoticeComponent,
     EmptyStateComponent,
     FailureStateComponent,
@@ -67,42 +71,9 @@ import { TransformViewPresenter } from '../view-presenters/TransformViewPresente
     TableHeaderRowComponent,
     WriteResultComponent,
   ],
-  providers: [TransformViewPresenter],
+  providers: [provideViewPresenter(TransformViewPresenter)],
   templateUrl: './TransformView.html',
   styleUrl: './TransformView.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class TransformView implements OnInit {
-  // #region Properties
-
-  /**
-   * Gets the presenter.
-   *
-   * @readonly
-   */
-  protected readonly presenter = inject(TransformViewPresenter);
-
-  // #endregion
-
-  // #region Methods
-
-  /**
-   * @public
-   * @override
-   */
-  public ngOnInit(): void {
-    void this.presenter.load();
-  }
-
-  /**
-   * Stops what is going on.
-   *
-   * @returns When main knows.
-   */
-  protected async cancel(): Promise<void> {
-    await this.presenter.transformRun.cancel();
-    await this.presenter.sortRun.cancel();
-  }
-
-  // #endregion
-}
+export class TransformView extends View<TransformViewPresenter> {}

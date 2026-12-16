@@ -16,8 +16,14 @@ import {
   RunCenter,
   ShellSession,
 } from '@pixel-brewery/wortlaut-frontend-core';
+import { type Command, command, ViewPresenter } from '@pixel-brewery/presenter-angular';
 
 // #endregion
+
+/**
+ * The order the keys are sorted in.
+ */
+export type SortOrder = 'asc' | 'desc';
 
 /**
  * What a file of a result says.
@@ -43,16 +49,28 @@ export function describeState(state: OutputRow['state']): {
  * Owns Transform and sort: the target formats, the order, both commands, and the preview of the file that is picked.
  */
 @Injectable()
-export class TransformViewPresenter {
+export class TransformViewPresenter extends ViewPresenter {
   // #region Fields
 
   private readonly _api = inject(DesktopApi);
   private readonly _center = inject(RunCenter);
   private readonly _shell = inject(ShellSession);
   private readonly _types = signal<ReadonlySet<TransformFormat['id']>>(new Set());
-  private readonly _order = signal<'asc' | 'desc'>('asc');
+  private readonly _order = signal<SortOrder>('asc');
   private readonly _last = signal<'transform' | 'sort'>('transform');
   private readonly _pickedFile = signal<string | null>(null);
+  private readonly _reloadCommand = command<void>(() => void this.load());
+  private readonly _transformCommand = command<void>(() => void this.onExecuteTransformCommand());
+  private readonly _sortCommand = command<void>(() => void this.onExecuteSortCommand());
+  private readonly _cancelCommand = command<void>(() => void this.onExecuteCancelCommand());
+  private readonly _enableFormatCommand = command<TransformFormat['id']>((id) =>
+    this.setFormat(id, true),
+  );
+  private readonly _disableFormatCommand = command<TransformFormat['id']>((id) =>
+    this.setFormat(id, false),
+  );
+  private readonly _setOrderCommand = command<SortOrder>((order) => this._order.set(order));
+  private readonly _pickCommand = command<string>((file) => this._pickedFile.set(file));
 
   // #endregion
 
@@ -62,7 +80,11 @@ export class TransformViewPresenter {
    * Constructs a new instance of the `TransformViewPresenter` class.
    */
   public constructor() {
-    bindShortcuts({ run: () => (this.canTransform() ? this.transform() : undefined) });
+    super();
+
+    bindShortcuts({
+      run: () => (this.canTransform() ? this.onExecuteTransformCommand() : undefined),
+    });
     // The lines that do the same follow the settings.
     effect(() => {
       this._types();
@@ -244,16 +266,99 @@ export class TransformViewPresenter {
    */
   public readonly outcome = computed(() => this.shown().result()?.outcome ?? null);
 
+  /**
+   * Gets the command that reads the catalogs again.
+   *
+   * @readonly
+   */
+  public get reloadCommand(): Command<void> {
+    return this._reloadCommand;
+  }
+
+  /**
+   * Gets the command that converts the catalogs into the target formats.
+   *
+   * @readonly
+   */
+  public get transformCommand(): Command<void> {
+    return this._transformCommand;
+  }
+
+  /**
+   * Gets the command that sorts the keys of the catalogs.
+   *
+   * @readonly
+   */
+  public get sortCommand(): Command<void> {
+    return this._sortCommand;
+  }
+
+  /**
+   * Gets the command that stops what is going on.
+   *
+   * @readonly
+   */
+  public get cancelCommand(): Command<void> {
+    return this._cancelCommand;
+  }
+
+  /**
+   * Gets the command that makes a format a target, by its id.
+   *
+   * @readonly
+   */
+  public get enableFormatCommand(): Command<TransformFormat['id']> {
+    return this._enableFormatCommand;
+  }
+
+  /**
+   * Gets the command that makes a format no target, by its id.
+   *
+   * @readonly
+   */
+  public get disableFormatCommand(): Command<TransformFormat['id']> {
+    return this._disableFormatCommand;
+  }
+
+  /**
+   * Gets the command that sets the order to sort in.
+   *
+   * @readonly
+   */
+  public get setOrderCommand(): Command<SortOrder> {
+    return this._setOrderCommand;
+  }
+
+  /**
+   * Gets the command that shows a file in the preview.
+   *
+   * @readonly
+   */
+  public get pickCommand(): Command<string> {
+    return this._pickCommand;
+  }
+
   // #endregion
 
   // #region Methods
+
+  /**
+   * Loads the view when it opens.
+   *
+   * @public
+   * @override
+   */
+  public override initialize(): void {
+    super.initialize();
+    void this.load();
+  }
 
   /**
    * Loads the view, and finds what went on or ended before a reload.
    *
    * @returns When it is loaded.
    */
-  public async load(): Promise<void> {
+  private async load(): Promise<void> {
     await this.overview.reload();
 
     const overview = this.overview.value();
@@ -282,7 +387,7 @@ export class TransformViewPresenter {
    * @param id The format.
    * @param isChecked Whether it is a target.
    */
-  public setFormat(id: TransformFormat['id'], isChecked: boolean): void {
+  private setFormat(id: TransformFormat['id'], isChecked: boolean): void {
     if (this._types().has(id) !== isChecked) {
       const next = new Set(this._types());
 
@@ -297,20 +402,11 @@ export class TransformViewPresenter {
   }
 
   /**
-   * Sets the order.
-   *
-   * @param order The order.
-   */
-  public setOrder(order: 'asc' | 'desc'): void {
-    this._order.set(order);
-  }
-
-  /**
    * Converts the catalogs into the target formats.
    *
    * @returns When it ended.
    */
-  public async transform(): Promise<void> {
+  private async onExecuteTransformCommand(): Promise<void> {
     this._last.set('transform');
     this._pickedFile.set(null);
     await this.transformRun.start({
@@ -326,7 +422,7 @@ export class TransformViewPresenter {
    *
    * @returns When it ended.
    */
-  public async sort(): Promise<void> {
+  private async onExecuteSortCommand(): Promise<void> {
     this._last.set('sort');
     this._pickedFile.set(null);
     await this.sortRun.start({
@@ -338,12 +434,13 @@ export class TransformViewPresenter {
   }
 
   /**
-   * Shows a file in the preview.
+   * Stops what is going on.
    *
-   * @param file The file.
+   * @returns When main knows.
    */
-  public pick(file: string): void {
-    this._pickedFile.set(file);
+  private async onExecuteCancelCommand(): Promise<void> {
+    await this.transformRun.cancel();
+    await this.sortRun.cancel();
   }
 
   /**

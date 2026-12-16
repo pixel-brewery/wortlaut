@@ -1,6 +1,6 @@
 // #region Imports
 
-import { ChangeDetectionStrategy, Component, inject, type OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { FormFieldDirective } from '@pixel-brewery/mosaik-elements-angular/runtime';
 import { ButtonComponent } from '@pixel-brewery/mosaik-elements-angular/components/button';
 import {
@@ -25,12 +25,15 @@ import {
 } from '@pixel-brewery/mosaik-elements-angular/components/table';
 import { TextBoxComponent } from '@pixel-brewery/mosaik-elements-angular/components/text-box';
 import { ToggleSwitchComponent } from '@pixel-brewery/mosaik-elements-angular/components/toggle-switch';
+import { CommandDirective, provideViewPresenter, View } from '@pixel-brewery/presenter-angular';
 import {
+  ActivateCommandDirective,
   DryRunNoticeComponent,
   FailureStateComponent,
   LoadingStateComponent,
   PaneSizeDirective,
   RunProgressComponent,
+  ValueCommandDirective,
   WriteResultComponent,
 } from '@pixel-brewery/wortlaut-frontend-ui';
 import { DetectViewPresenter } from '../view-presenters/DetectViewPresenter';
@@ -44,9 +47,11 @@ import { DetectViewPresenter } from '../view-presenters/DetectViewPresenter';
   selector: 'wortlaut-detect',
   host: { class: 'page-frame' },
   imports: [
+    ActivateCommandDirective,
     ButtonComponent,
     CardComponent,
     CardHeaderComponent,
+    CommandDirective,
     DryRunNoticeComponent,
     EmptyStateComponent,
     FailureStateComponent,
@@ -67,43 +72,12 @@ import { DetectViewPresenter } from '../view-presenters/DetectViewPresenter';
     TableHeaderRowComponent,
     TextBoxComponent,
     ToggleSwitchComponent,
+    ValueCommandDirective,
     WriteResultComponent,
   ],
-  providers: [DetectViewPresenter],
+  providers: [provideViewPresenter(DetectViewPresenter)],
   templateUrl: './DetectView.html',
   styleUrl: './DetectView.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class DetectView implements OnInit {
-  // #region Properties
-
-  /**
-   * Gets the presenter.
-   *
-   * @readonly
-   */
-  protected readonly presenter = inject(DetectViewPresenter);
-
-  // #endregion
-
-  // #region Methods
-
-  /**
-   * @public
-   * @override
-   */
-  public ngOnInit(): void {
-    void this.presenter.load();
-  }
-
-  /**
-   * Passes on what the user typed as a key.
-   *
-   * @param event The input event.
-   */
-  protected onKeyInput(event: Event): void {
-    this.presenter.nameKey((event.target as HTMLInputElement).value);
-  }
-
-  // #endregion
-}
+export class DetectView extends View<DetectViewPresenter> {}

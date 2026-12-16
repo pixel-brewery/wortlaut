@@ -23,6 +23,7 @@ import {
   ShellSession,
   summarizeRuleResult,
 } from '@pixel-brewery/wortlaut-frontend-core';
+import { type Command, command, ViewPresenter } from '@pixel-brewery/presenter-angular';
 
 // #endregion
 
@@ -45,6 +46,25 @@ const LIST_NAMES: Readonly<Record<ExceptionListName, string>> = {
  */
 export type RowAction =
   'allow' | 'allow-for-rule' | 'declare-used' | 'delete' | 'merge' | 'open-file';
+
+/**
+ * An action on a row of a rule, as its button asks for it.
+ */
+export interface IRowActionRequest {
+  /**
+   * Gets the action.
+   *
+   * @readonly
+   */
+  readonly action: RowAction;
+
+  /**
+   * Gets the row.
+   *
+   * @readonly
+   */
+  readonly row: AnalyzeRow;
+}
 
 /**
  * What the result card of a rule says.
@@ -194,7 +214,7 @@ export function describeRule(
  * the project's configuration, as change sets.
  */
 @Injectable()
-export class AnalyzeViewPresenter {
+export class AnalyzeViewPresenter extends ViewPresenter {
   // #region Fields
 
   private readonly _api = inject(DesktopApi);
@@ -214,6 +234,26 @@ export class AnalyzeViewPresenter {
   private readonly _prepared = signal<{ list: ExceptionListName; pattern: string } | null>(
     this.readPrepared(),
   );
+  private readonly _reloadCommand = command<void>(() => void this.load());
+  private readonly _runCommand = command<void>(() => void this.onExecuteRunCommand());
+  private readonly _cancelCommand = command<void>(() => void this.run.cancel());
+  private readonly _enableRuleCommand = command<string>((id) => this.setRule(id, true));
+  private readonly _disableRuleCommand = command<string>((id) => this.setRule(id, false));
+  private readonly _pickCommand = command<string>((id) => this.pick(id));
+  private readonly _showMoreCommand = command<void>(() =>
+    this._limit.update((limit) => limit + PAGE_SIZE),
+  );
+  private readonly _translateCommand = command<void>(() => void this.onExecuteTranslateCommand());
+  private readonly _suggestPatternsCommand = command<void>(
+    () => void this.onExecuteSuggestPatternsCommand(),
+  );
+  private readonly _actCommand = command<IRowActionRequest>(
+    (request) => void this.onExecuteActCommand(request),
+  );
+  private readonly _applyPreparedCommand = command<void>(
+    () => void this.onExecuteApplyPreparedCommand(),
+  );
+  private readonly _dismissPreparedCommand = command<void>(() => this._prepared.set(null));
 
   // #endregion
 
@@ -223,11 +263,13 @@ export class AnalyzeViewPresenter {
    * Constructs a new instance of the `AnalyzeViewPresenter` class.
    */
   public constructor() {
+    super();
+
     bindShortcuts({
-      run: () => (this.canRun() ? this.analyze() : undefined),
+      run: () => (this.canRun() ? this.onExecuteRunCommand() : undefined),
       suggest: () =>
         this.selected() && !this.selected()?.passed && !this.aiBusy()
-          ? this.suggestPatterns()
+          ? this.onExecuteSuggestPatternsCommand()
           : undefined,
       next: () => {
         this.pickNextFinding();
@@ -486,14 +528,133 @@ export class AnalyzeViewPresenter {
    */
   public readonly busy = this._busy.asReadonly();
 
+  /**
+   * Gets the command that reads the rules again.
+   *
+   * @readonly
+   */
+  public get reloadCommand(): Command<void> {
+    return this._reloadCommand;
+  }
+
+  /**
+   * Gets the command that runs the rules that are on.
+   *
+   * @readonly
+   */
+  public get runCommand(): Command<void> {
+    return this._runCommand;
+  }
+
+  /**
+   * Gets the command that stops the analysis that is going on.
+   *
+   * @readonly
+   */
+  public get cancelCommand(): Command<void> {
+    return this._cancelCommand;
+  }
+
+  /**
+   * Gets the command that turns a rule on for this run, by its id.
+   *
+   * @readonly
+   */
+  public get enableRuleCommand(): Command<string> {
+    return this._enableRuleCommand;
+  }
+
+  /**
+   * Gets the command that turns a rule off for this run, by its id.
+   *
+   * @readonly
+   */
+  public get disableRuleCommand(): Command<string> {
+    return this._disableRuleCommand;
+  }
+
+  /**
+   * Gets the command that shows the result of a rule, by its id.
+   *
+   * @readonly
+   */
+  public get pickCommand(): Command<string> {
+    return this._pickCommand;
+  }
+
+  /**
+   * Gets the command that shows more rows of the rule.
+   *
+   * @readonly
+   */
+  public get showMoreCommand(): Command<void> {
+    return this._showMoreCommand;
+  }
+
+  /**
+   * Gets the command that goes to Generate with the keys of the open rule as its scope.
+   *
+   * @readonly
+   */
+  public get translateCommand(): Command<void> {
+    return this._translateCommand;
+  }
+
+  /**
+   * Gets the command that asks the AI for patterns that cover the keys of the open rule.
+   *
+   * @readonly
+   */
+  public get suggestPatternsCommand(): Command<void> {
+    return this._suggestPatternsCommand;
+  }
+
+  /**
+   * Gets the command that carries out the action of a row.
+   *
+   * @readonly
+   */
+  public get actCommand(): Command<IRowActionRequest> {
+    return this._actCommand;
+  }
+
+  /**
+   * Gets the command that adds what the test lab prepared to its list.
+   *
+   * @readonly
+   */
+  public get applyPreparedCommand(): Command<void> {
+    return this._applyPreparedCommand;
+  }
+
+  /**
+   * Gets the command that leaves what the test lab prepared.
+   *
+   * @readonly
+   */
+  public get dismissPreparedCommand(): Command<void> {
+    return this._dismissPreparedCommand;
+  }
+
   // #endregion
 
   // #region Methods
 
   /**
+   * Loads the view when it opens.
+   *
+   * @public
+   * @override
+   */
+  public override initialize(): void {
+    super.initialize();
+    void this.load();
+  }
+
+  /**
    * Shows the next rule with an open finding, and the first again after the last.
    */
-  public pickNextFinding(): void {
+  private pickNextFinding(): void {
     const failing = this.results().filter((result) => !result.passed);
     const next =
       failing[failing.findIndex((result) => result.id === this.selectedId()) + 1] ?? failing[0];
@@ -508,7 +669,7 @@ export class AnalyzeViewPresenter {
    *
    * @returns When it is loaded.
    */
-  public async load(): Promise<void> {
+  private async load(): Promise<void> {
     await this.overview.reload();
 
     if (this.overview.value()) {
@@ -521,7 +682,7 @@ export class AnalyzeViewPresenter {
    *
    * @returns When the analysis ended.
    */
-  public async analyze(): Promise<void> {
+  private async onExecuteRunCommand(): Promise<void> {
     this._message.set(null);
     this._outcome.set(null);
     this._waiting.set(new Set());
@@ -535,7 +696,7 @@ export class AnalyzeViewPresenter {
    * @param id The rule.
    * @param isOn The new state.
    */
-  public setRule(id: string, isOn: boolean): void {
+  private setRule(id: string, isOn: boolean): void {
     if (this.rules().find((rule) => rule.id === id)?.isOn !== isOn) {
       this._switches.update((switches) => ({ ...switches, [id]: isOn }));
     }
@@ -546,16 +707,9 @@ export class AnalyzeViewPresenter {
    *
    * @param id The rule.
    */
-  public pick(id: string): void {
+  private pick(id: string): void {
     this._picked.set(id);
     this._limit.set(PAGE_SIZE);
-  }
-
-  /**
-   * Shows more rows of the rule.
-   */
-  public showMore(): void {
-    this._limit.update((limit) => limit + PAGE_SIZE);
   }
 
   /**
@@ -563,7 +717,7 @@ export class AnalyzeViewPresenter {
    *
    * @returns When it is open.
    */
-  public async translateWithAi(): Promise<void> {
+  private async onExecuteTranslateCommand(): Promise<void> {
     this._handoff.offerGenerate({ keys: this.selectedKeys() });
     await this._router.navigate(['/generate']);
   }
@@ -574,7 +728,7 @@ export class AnalyzeViewPresenter {
    *
    * @returns When it is open.
    */
-  public async suggestPatterns(): Promise<void> {
+  private async onExecuteSuggestPatternsCommand(): Promise<void> {
     this._aiBusy.set(true);
     this._aiMessage.set(null);
 
@@ -610,11 +764,11 @@ export class AnalyzeViewPresenter {
   /**
    * Carries out the action of a row.
    *
-   * @param action The action.
-   * @param row The row.
+   * @param request The action and the row.
    * @returns When it is done.
    */
-  public async act(action: RowAction, row: AnalyzeRow): Promise<void> {
+  private async onExecuteActCommand(request: IRowActionRequest): Promise<void> {
+    const { action, row } = request;
     const projectId = this.requireProject();
 
     switch (action) {
@@ -669,7 +823,7 @@ export class AnalyzeViewPresenter {
    *
    * @returns When it is done.
    */
-  public async applyPrepared(): Promise<void> {
+  private async onExecuteApplyPreparedCommand(): Promise<void> {
     const prepared = this._prepared();
 
     if (prepared) {
@@ -682,13 +836,6 @@ export class AnalyzeViewPresenter {
       );
       this._prepared.set(null);
     }
-  }
-
-  /**
-   * Leaves what the test lab prepared.
-   */
-  public dismissPrepared(): void {
-    this._prepared.set(null);
   }
 
   /**

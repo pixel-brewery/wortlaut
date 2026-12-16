@@ -1,6 +1,6 @@
 // #region Imports
 
-import { ChangeDetectionStrategy, Component, inject, type OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AnchorComponent } from '@pixel-brewery/mosaik-elements-angular/components/anchor';
 import { BadgeComponent } from '@pixel-brewery/mosaik-elements-angular/components/badge';
@@ -23,6 +23,7 @@ import {
   TableHeaderRowComponent,
 } from '@pixel-brewery/mosaik-elements-angular/components/table';
 import { TooltipComponent } from '@pixel-brewery/mosaik-elements-angular/components/tooltip';
+import { CommandDirective, provideViewPresenter, View } from '@pixel-brewery/presenter-angular';
 import {
   FailureStateComponent,
   LoadingStateComponent,
@@ -30,6 +31,7 @@ import {
   LocaleLabelComponent,
   PaneSizeDirective,
 } from '@pixel-brewery/wortlaut-frontend-ui';
+import { RecentRunWhenPipe } from '../pipes/RecentRunWhenPipe';
 import { OverviewViewPresenter } from '../view-presenters/OverviewViewPresenter';
 
 // #endregion
@@ -46,6 +48,7 @@ import { OverviewViewPresenter } from '../view-presenters/OverviewViewPresenter'
     ButtonComponent,
     CardComponent,
     CardHeaderComponent,
+    CommandDirective,
     EmptyStateComponent,
     FailureStateComponent,
     IconComponent,
@@ -53,6 +56,7 @@ import { OverviewViewPresenter } from '../view-presenters/OverviewViewPresenter'
     LocaleFlagPipe,
     LocaleLabelComponent,
     ProgressBarComponent,
+    RecentRunWhenPipe,
     RouterLink,
     SplitComponent,
     PaneSizeDirective,
@@ -65,32 +69,9 @@ import { OverviewViewPresenter } from '../view-presenters/OverviewViewPresenter'
     TableHeaderRowComponent,
     TooltipComponent,
   ],
-  providers: [OverviewViewPresenter],
+  providers: [provideViewPresenter(OverviewViewPresenter)],
   templateUrl: './OverviewView.html',
   styleUrl: './OverviewView.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class OverviewView implements OnInit {
-  // #region Properties
-
-  /**
-   * Gets the presenter.
-   *
-   * @readonly
-   */
-  protected readonly presenter = inject(OverviewViewPresenter);
-
-  // #endregion
-
-  // #region Methods
-
-  /**
-   * @public
-   * @override
-   */
-  public ngOnInit(): void {
-    void this.presenter.load();
-  }
-
-  // #endregion
-}
+export class OverviewView extends View<OverviewViewPresenter> {}

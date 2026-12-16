@@ -12,6 +12,17 @@ import { describeHint, DetectViewPresenter } from './DetectViewPresenter';
 
 // #endregion
 
+/**
+ * Lets the asynchronous work a command started settle.
+ */
+async function settle(): Promise<void> {
+  if (vi.isFakeTimers()) {
+    await vi.advanceTimersByTimeAsync(0);
+  } else {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
 const SETTINGS: DetectSettings = {
   presets: [{ id: 'angular', name: 'Angular', extensions: ['.html', '.ts'] }],
   preset: 'angular',
@@ -150,6 +161,10 @@ function setUp(applied: 'applied' | 'pending' | Error = 'pending') {
 
   return {
     presenter: TestBed.inject(DetectViewPresenter),
+    load: async () => {
+      TestBed.inject(DetectViewPresenter).initialize();
+      await settle();
+    },
     session: TestBed.inject(ShellSession),
     request,
     finish,
@@ -160,15 +175,17 @@ async function scanned(applied: 'applied' | 'pending' | Error = 'pending') {
   const context = setUp(applied);
 
   await context.session.refresh();
-  await context.presenter.load();
+  await context.load();
 
-  const scan = context.presenter.scan();
+  context.presenter.scanCommand.execute();
 
   await vi.waitFor(() => {
     expect(context.presenter.run.isRunning()).toBe(true);
   });
   context.finish();
-  await scan;
+  await vi.waitFor(() => {
+    expect(context.presenter.hasScan()).toBe(true);
+  });
 
   return context;
 }
@@ -188,12 +205,12 @@ describe('DetectViewPresenter', () => {
 
   it('starts from the settings of the project and prints the same command', async () => {
     // arrange
-    const { presenter, session } = setUp();
+    const { presenter, load, session } = setUp();
 
     await session.refresh();
 
     // act
-    await presenter.load();
+    await load();
 
     // assert
     expect(presenter.form.preset().value()).toBe('angular');
@@ -217,8 +234,9 @@ describe('DetectViewPresenter', () => {
     const { presenter, request } = await scanned();
 
     // act
-    presenter.nameKey('loc.nice.name');
-    await presenter.applySelected();
+    presenter.nameKeyCommand.execute({ key: undefined, value: 'loc.nice.name' });
+    presenter.applySelectedCommand.execute();
+    await settle();
 
     // assert
     expect(presenter.selectedAfter()).toBe("<h2>{{ 'loc.nice.name' | translate }}</h2>");
@@ -234,7 +252,7 @@ describe('DetectViewPresenter', () => {
     const { presenter } = await scanned();
 
     // act
-    presenter.nameKey('not a key');
+    presenter.nameKeyCommand.execute({ key: undefined, value: 'not a key' });
 
     // assert
     expect(presenter.keyError()).toContain('letters');
@@ -246,7 +264,7 @@ describe('DetectViewPresenter', () => {
     const { presenter } = await scanned();
 
     // act
-    presenter.ignore();
+    presenter.ignoreCommand.execute();
 
     // assert
     expect(presenter.rows().map((row) => row.id)).toEqual(['r2']);
@@ -257,7 +275,8 @@ describe('DetectViewPresenter', () => {
     const { presenter, request } = await scanned('pending');
 
     // act
-    await presenter.applyAll();
+    presenter.applyAllCommand.execute();
+    await settle();
 
     // assert
     expect(request).toHaveBeenCalledWith(
@@ -272,7 +291,7 @@ describe('DetectViewPresenter', () => {
   it('shows a page of rows at a time, and says when a scan holds only the first strings', async () => {
     // arrange
     const rows = Array.from({ length: 250 }, (_item, index) => ({ ...ROW, id: `r${index}` }));
-    const { presenter, session, request, finish } = setUp();
+    const { presenter, load, session, request, finish } = setUp();
 
     request.mockImplementation((method: string, payload: unknown) =>
       method === 'run.result'
@@ -318,16 +337,18 @@ describe('DetectViewPresenter', () => {
           )[method] ?? Promise.reject(new Error(`${method} ${String(payload)}`))),
     );
     await session.refresh();
-    await presenter.load();
+    await load();
 
     // act
-    const scan = presenter.scan();
+    presenter.scanCommand.execute();
 
     await vi.waitFor(() => {
       expect(presenter.run.isRunning()).toBe(true);
     });
     finish();
-    await scan;
+    await vi.waitFor(() => {
+      expect(presenter.hasScan()).toBe(true);
+    });
 
     // assert
     expect(presenter.rows()).toHaveLength(200);
@@ -335,7 +356,7 @@ describe('DetectViewPresenter', () => {
     expect(presenter.boundNote()).toContain('first 250 of 9,000');
 
     // act
-    presenter.showMore();
+    presenter.showMoreCommand.execute();
 
     // assert
     expect(presenter.rows()).toHaveLength(250);
@@ -349,7 +370,8 @@ describe('DetectViewPresenter', () => {
     );
 
     // act
-    await presenter.applySelected();
+    presenter.applySelectedCommand.execute();
+    await settle();
 
     // assert
     expect(presenter.message()).toContain('src/panel.html changed');
@@ -374,7 +396,8 @@ describe('DetectViewPresenter', () => {
     );
 
     // act
-    await presenter.nameKeysWithAi();
+    presenter.nameKeysCommand.execute();
+    await settle();
 
     // assert
     expect(presenter.rows().find((row) => row.id === 'r1')?.key).toBe('loc.greeting.ready');
@@ -398,12 +421,68 @@ describe('DetectViewPresenter', () => {
     );
 
     // act
-    await presenter.nameKeysWithAi();
+    presenter.nameKeysCommand.execute();
+    await settle();
 
     // assert
     expect(presenter.aiNote()).toMatchObject({
       header: 'No names were proposed',
       content: 'No AI provider is set up. Open Settings: AI to connect one.',
     });
+  });
+
+  it('selects a row, keeps test files in the scan when asked and cancels a scan', async () => {
+    // arrange
+    const { presenter, request, session, load } = setUp();
+
+    await session.refresh();
+    await load();
+
+    // act
+    presenter.includeTestsCommand.execute();
+
+    // assert
+    expect(presenter.skipTests()).toBe(false);
+
+    // act
+    presenter.skipTestsCommand.execute();
+
+    // assert
+    expect(presenter.skipTests()).toBe(true);
+
+    // act
+    presenter.scanCommand.execute();
+    await vi.waitFor(() => {
+      expect(presenter.run.isRunning()).toBe(true);
+    });
+    presenter.cancelCommand.execute();
+    await settle();
+
+    // assert
+    expect(request).toHaveBeenCalledWith('run.cancel', { runId: 'run1' });
+  });
+
+  it('selects the row it is told to', async () => {
+    // arrange
+    const { presenter } = await scanned();
+
+    // act
+    presenter.selectCommand.execute('r2');
+
+    // assert
+    expect(presenter.selectedRow()?.id).toBe('r2');
+    expect(presenter.rows().map((row) => row.isSelected)).toEqual([false, true]);
+  });
+
+  it('reads a key that is no text as an empty one', async () => {
+    // arrange
+    const { presenter } = await scanned();
+
+    // act
+    presenter.nameKeyCommand.execute({ key: undefined, value: undefined });
+
+    // assert
+    expect(presenter.selectedKey()).toBe('');
+    expect(presenter.keyError()).toContain('letters');
   });
 });

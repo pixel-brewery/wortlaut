@@ -7,11 +7,33 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   describeLocale,
   describeNextStep,
+  describeRecentRun,
   describeRule,
   OverviewViewPresenter,
 } from './OverviewViewPresenter';
 
 // #endregion
+
+/**
+ * Lets the asynchronous work a command started settle.
+ */
+async function settle(): Promise<void> {
+  if (vi.isFakeTimers()) {
+    await vi.advanceTimersByTimeAsync(0);
+  } else {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
+/**
+ * Opens the view the way its View does, and lets it load.
+ *
+ * @param presenter The presenter.
+ */
+async function open(presenter: OverviewViewPresenter): Promise<void> {
+  presenter.initialize();
+  await settle();
+}
 
 const SUMMARY: ProjectSummary = {
   name: 'shop',
@@ -203,7 +225,7 @@ describe('OverviewViewPresenter', () => {
   it('fails plainly without an open project', async () => {
     const { presenter } = setUp();
 
-    await presenter.load();
+    await open(presenter);
 
     expect(presenter.summary.error()).toBe('No project is open.');
   });
@@ -212,7 +234,7 @@ describe('OverviewViewPresenter', () => {
     const { presenter, session } = setUp();
 
     await session.refresh();
-    await presenter.load();
+    await open(presenter);
 
     expect(presenter.figures()).toEqual([
       { label: 'Keys', value: '858', note: '26 namespaces in 1 catalog' },
@@ -241,7 +263,7 @@ describe('OverviewViewPresenter', () => {
     });
 
     await session.refresh();
-    await presenter.load();
+    await open(presenter);
 
     expect(presenter.figures()[2]).toEqual({
       label: 'Failing rules',
@@ -276,7 +298,7 @@ describe('OverviewViewPresenter', () => {
     });
 
     await session.refresh();
-    await presenter.load();
+    await open(presenter);
 
     expect(presenter.figures()[2]).toEqual({
       label: 'Failing rules',
@@ -294,7 +316,7 @@ describe('OverviewViewPresenter', () => {
     });
 
     await session.refresh();
-    await presenter.load();
+    await open(presenter);
 
     expect(presenter.figures()[1]).toEqual({
       label: 'Translated',
@@ -307,7 +329,7 @@ describe('OverviewViewPresenter', () => {
     const { presenter, session } = setUp();
 
     await session.refresh();
-    await presenter.load();
+    await open(presenter);
 
     expect(presenter.namespaces().map((namespace) => [namespace.name, namespace.width])).toEqual([
       ['error', '71%'],
@@ -320,20 +342,50 @@ describe('OverviewViewPresenter', () => {
     const { presenter, session, request } = setUp();
 
     await session.refresh();
-    await presenter.load();
+    await open(presenter);
 
     expect(request).toHaveBeenCalledWith('run.list', { projectId: 'p1', limit: 3 });
-    expect(presenter.whenOf(RUN)).toBe('Dry run · Just now');
+    expect(describeRecentRun(RUN, presenter.now())).toBe('Dry run · Just now');
+  });
+
+  it('reads the project again when asked', async () => {
+    const { presenter, session, request } = setUp();
+
+    await session.refresh();
+    await open(presenter);
+    request.mockClear();
+
+    presenter.reloadCommand.execute();
+    await settle();
+
+    expect(request).toHaveBeenCalledWith('run.list', { projectId: 'p1', limit: 3 });
   });
 
   it('shows the true failure of the summary', async () => {
     const { presenter, session } = setUp(new Error('The path i18n is not a valid directory.'));
 
     await session.refresh();
-    await presenter.load();
+    await open(presenter);
 
     expect(presenter.summary.isFailed()).toBe(true);
     expect(presenter.summary.error()).toBe('The path i18n is not a valid directory.');
     expect(presenter.figures()).toEqual([]);
+  });
+});
+
+describe('describeRecentRun', () => {
+  it('says how a run dealt with its changes, and when', () => {
+    const now = new Date('2026-01-01T12:00:00Z');
+    const startedAt = '2026-01-01T11:58:00Z';
+
+    expect(describeRecentRun({ dryRun: true, forReview: false, startedAt }, now)).toBe(
+      'Dry run · 2 min ago',
+    );
+    expect(describeRecentRun({ dryRun: false, forReview: true, startedAt }, now)).toBe(
+      'For review · 2 min ago',
+    );
+    expect(describeRecentRun({ dryRun: false, forReview: false, startedAt }, now)).toBe(
+      '2 min ago',
+    );
   });
 });

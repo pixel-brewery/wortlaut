@@ -22,6 +22,7 @@ import {
   ShellSession,
   summarizeRuleResult,
 } from '@pixel-brewery/wortlaut-frontend-core';
+import { type Command, command, ViewPresenter } from '@pixel-brewery/presenter-angular';
 
 // #endregion
 
@@ -121,20 +122,47 @@ export function describeRule(rule: RuleResult): IRuleRow {
 }
 
 /**
+ * Writes when and how a recent run happened.
+ *
+ * @param run The run.
+ * @param now The moment the runs were read.
+ * @returns For example `Dry run · 2 min ago`.
+ */
+export function describeRecentRun(
+  run: Pick<RunSummary, 'dryRun' | 'forReview' | 'startedAt'>,
+  now: Date,
+): string {
+  return [
+    run.dryRun ? 'Dry run' : run.forReview ? 'For review' : null,
+    formatInstant(run.startedAt, now),
+  ]
+    .filter((part) => part !== null)
+    .join(' · ');
+}
+
+/**
  * Owns Overview. It reads the catalogs and the last analysis, and it starts nothing: Run analysis and Translate with AI
  * are links.
  */
 @Injectable()
-export class OverviewViewPresenter {
+export class OverviewViewPresenter extends ViewPresenter {
   // #region Fields
 
   private readonly _api = inject(DesktopApi);
   private readonly _shell = inject(ShellSession);
   private readonly _now = signal(new Date());
+  private readonly _reloadCommand = command<void>(() => void this.load());
 
   // #endregion
 
   // #region Properties
+
+  /**
+   * Gets the moment the view was read, against which the times of its runs are told.
+   *
+   * @readonly
+   */
+  public readonly now = this._now.asReadonly();
 
   /**
    * Gets the summary of the open project.
@@ -286,33 +314,38 @@ export class OverviewViewPresenter {
       : 'Not analyzed';
   });
 
+  /**
+   * Gets the command that reads the project again.
+   *
+   * @readonly
+   */
+  public get reloadCommand(): Command<void> {
+    return this._reloadCommand;
+  }
+
   // #endregion
 
   // #region Methods
+
+  /**
+   * Loads the view when it opens.
+   *
+   * @public
+   * @override
+   */
+  public override initialize(): void {
+    super.initialize();
+    void this.load();
+  }
 
   /**
    * Loads the view.
    *
    * @returns When it is loaded.
    */
-  public async load(): Promise<void> {
+  private async load(): Promise<void> {
     this._now.set(new Date());
     await Promise.all([this.summary.reload(), this.runs.reload()]);
-  }
-
-  /**
-   * Writes when and how a run happened.
-   *
-   * @param run The run.
-   * @returns For example `Dry run · 2 min ago`.
-   */
-  public whenOf(run: RunSummary): string {
-    return [
-      run.dryRun ? 'Dry run' : run.forReview ? 'For review' : null,
-      formatInstant(run.startedAt, this._now()),
-    ]
-      .filter((part) => part !== null)
-      .join(' · ');
   }
 
   /**

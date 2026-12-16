@@ -12,7 +12,7 @@
         iconSize="small"
         [label]="presenter.transformLabel()"
         [disabled]="!presenter.canTransform()"
-        (click)="presenter.transform()"
+        [presenterCommand]="{ click: presenter.transformCommand }"
       />
     </div>
 
@@ -22,7 +22,7 @@
       <wortlaut-failure-state
         header="This project could not be read"
         [message]="presenter.overview.error()"
-        (retry)="presenter.load()"
+        [presenterCommand]="{ retry: presenter.reloadCommand }"
       />
     } @else if (presenter.overview.value(); as overview) {
       <wortlaut-dry-run-notice />
@@ -51,8 +51,11 @@
                     <mosaik-checkbox
                       [label]="format.name"
                       [isChecked]="format.isChecked"
-                      (checked)="presenter.setFormat(format.id, true)"
-                      (unchecked)="presenter.setFormat(format.id, false)"
+                      [presenterCommand]="{
+                        checked: presenter.enableFormatCommand,
+                        unchecked: presenter.disableFormatCommand,
+                      }"
+                      [presenterCommandParameter]="format.id"
                     />
                     <span class="note format-note">{{ format.description }}</span>
                   </div>
@@ -73,12 +76,18 @@
                   <mosaik-segment-item
                     label="Ascending"
                     [isChecked]="presenter.order() === 'asc'"
-                    (click)="presenter.setOrder('asc')"
+                    [presenterCommand]="{ click: presenter.setOrderCommand }"
+                    [presenterCommandParameter]="'asc'"
+                    [presenterCommandPreventDefault]="false"
+                    [presenterCommandStopPropagation]="false"
                   />
                   <mosaik-segment-item
                     label="Descending"
                     [isChecked]="presenter.order() === 'desc'"
-                    (click)="presenter.setOrder('desc')"
+                    [presenterCommand]="{ click: presenter.setOrderCommand }"
+                    [presenterCommandParameter]="'desc'"
+                    [presenterCommandPreventDefault]="false"
+                    [presenterCommandStopPropagation]="false"
                   />
                 </mosaik-segment>
                 <mosaik-button
@@ -88,7 +97,7 @@
                   appearance="outline"
                   size="small"
                   [disabled]="presenter.isRunning()"
-                  (click)="presenter.sort()"
+                  [presenterCommand]="{ click: presenter.sortCommand }"
                 />
               </div>
             </mosaik-card>
@@ -108,7 +117,10 @@
 
         <div slot="end" class="page-column-main pane-end">
           @if (presenter.active(); as active) {
-            <wortlaut-run-progress [run]="active" (cancel)="cancel()" />
+            <wortlaut-run-progress
+              [run]="active"
+              [presenterCommand]="{ cancel: presenter.cancelCommand }"
+            />
           }
           @if (presenter.shown().failure(); as failure) {
             <mosaik-message variant="danger" header="Nothing was written" [content]="failure" />
@@ -140,12 +152,15 @@
                           @for (row of presenter.rows(); track row.file) {
                             <mosaik-table-body-row
                               tabindex="0"
-                              [attr.test-id]="'transform-result-' + row.file"
+                              [attr.test-id]="`transform-result-${row.file}`"
                               [attr.aria-selected]="row.isSelected"
                               [isSelected]="row.isSelected"
-                              (click)="presenter.pick(row.file)"
-                              (keydown.enter)="presenter.pick(row.file)"
-                              (keydown.space)="$event.preventDefault(); presenter.pick(row.file)"
+                              [presenterCommand]="{ click: presenter.pickCommand }"
+                              [presenterCommandParameter]="row.file"
+                              [presenterCommandPreventDefault]="false"
+                              [presenterCommandStopPropagation]="false"
+                              [wortlautActivateCommand]="presenter.pickCommand"
+                              [wortlautActivateCommandParameter]="row.file"
                             >
                               <mosaik-table-body-cell
                                 ><code class="inline cell-text">{{

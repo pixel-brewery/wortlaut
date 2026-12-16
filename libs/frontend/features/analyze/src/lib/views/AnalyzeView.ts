@@ -1,6 +1,6 @@
 // #region Imports
 
-import { ChangeDetectionStrategy, Component, inject, type OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AnchorComponent } from '@pixel-brewery/mosaik-elements-angular/components/anchor';
 import { BadgeComponent } from '@pixel-brewery/mosaik-elements-angular/components/badge';
@@ -24,7 +24,9 @@ import {
 } from '@pixel-brewery/mosaik-elements-angular/components/table';
 import { ToggleSwitchComponent } from '@pixel-brewery/mosaik-elements-angular/components/toggle-switch';
 import { TooltipComponent } from '@pixel-brewery/mosaik-elements-angular/components/tooltip';
+import { CommandDirective, provideViewPresenter, View } from '@pixel-brewery/presenter-angular';
 import {
+  ActivateCommandDirective,
   DryRunNoticeComponent,
   FailureStateComponent,
   LoadingStateComponent,
@@ -45,12 +47,14 @@ import { AnalyzeViewPresenter } from '../view-presenters/AnalyzeViewPresenter';
   selector: 'wortlaut-analyze',
   host: { class: 'page-frame' },
   imports: [
+    ActivateCommandDirective,
     AnchorComponent,
     BadgeComponent,
     ButtonComponent,
     CardComponent,
     CardHeaderComponent,
     ClickableComponent,
+    CommandDirective,
     DryRunNoticeComponent,
     EmptyStateComponent,
     FailureStateComponent,
@@ -73,32 +77,9 @@ import { AnalyzeViewPresenter } from '../view-presenters/AnalyzeViewPresenter';
     TooltipComponent,
     WriteResultComponent,
   ],
-  providers: [AnalyzeViewPresenter],
+  providers: [provideViewPresenter(AnalyzeViewPresenter)],
   templateUrl: './AnalyzeView.html',
   styleUrl: './AnalyzeView.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class AnalyzeView implements OnInit {
-  // #region Properties
-
-  /**
-   * Gets the presenter.
-   *
-   * @readonly
-   */
-  protected readonly presenter = inject(AnalyzeViewPresenter);
-
-  // #endregion
-
-  // #region Methods
-
-  /**
-   * @public
-   * @override
-   */
-  public ngOnInit(): void {
-    void this.presenter.load();
-  }
-
-  // #endregion
-}
+export class AnalyzeView extends View<AnalyzeViewPresenter> {}

@@ -19,7 +19,7 @@
         iconSize="small"
         [label]="presenter.runLabel()"
         [disabled]="!presenter.canRun()"
-        (click)="presenter.analyze()"
+        [presenterCommand]="{ click: presenter.runCommand }"
       />
     </div>
 
@@ -29,7 +29,7 @@
       <wortlaut-failure-state
         header="This project could not be read"
         [message]="presenter.overview.error()"
-        (retry)="presenter.load()"
+        [presenterCommand]="{ retry: presenter.reloadCommand }"
       />
     } @else if (presenter.overview.value()) {
       <wortlaut-dry-run-notice
@@ -39,7 +39,7 @@
       @for (pack of presenter.refusedPacks(); track pack.name) {
         <mosaik-message
           variant="danger"
-          [header]="'The rule pack ' + pack.name + ' failed verification and is disabled'"
+          [header]="`The rule pack ${pack.name} failed verification and is disabled`"
           [content]="pack.reason"
         />
       }
@@ -49,7 +49,7 @@
           <mosaik-message
             variant="info"
             header="Prepared in the test lab"
-            [content]="'Add ' + prepared.pattern + ' to ' + prepared.listName + '.'"
+            [content]="`Add ${prepared.pattern} to ${prepared.listName}.`"
           />
           <div class="actions">
             <mosaik-button
@@ -58,13 +58,13 @@
               appearance="outline"
               size="small"
               [isBusy]="presenter.busy()"
-              (click)="presenter.applyPrepared()"
+              [presenterCommand]="{ click: presenter.applyPreparedCommand }"
             />
             <mosaik-button
               label="Leave it"
               appearance="plain"
               size="small"
-              (click)="presenter.dismissPrepared()"
+              [presenterCommand]="{ click: presenter.dismissPreparedCommand }"
             />
           </div>
         </div>
@@ -89,11 +89,14 @@
                   <div class="rule" [class.rule-selected]="rule.isSelected">
                     <mosaik-toggle-switch
                       class="rule-switch"
-                      [attr.test-id]="'analyze-rule-switch-' + rule.id"
-                      [attr.aria-label]="'Run ' + rule.id"
+                      [attr.test-id]="`analyze-rule-switch-${rule.id}`"
+                      [attr.aria-label]="`Run ${rule.id}`"
                       [isChecked]="rule.isOn"
-                      (checked)="presenter.setRule(rule.id, true)"
-                      (unchecked)="presenter.setRule(rule.id, false)"
+                      [presenterCommand]="{
+                        checked: presenter.enableRuleCommand,
+                        unchecked: presenter.disableRuleCommand,
+                      }"
+                      [presenterCommandParameter]="rule.id"
                     />
                     <div class="rule-pick">
                       <mosaik-tooltip
@@ -105,12 +108,15 @@
                         <mosaik-clickable
                           role="button"
                           tabindex="0"
-                          [attr.test-id]="'analyze-rule-' + rule.id"
-                          [attr.aria-label]="rule.id + ': ' + rule.resultDetail"
+                          [attr.test-id]="`analyze-rule-${rule.id}`"
+                          [attr.aria-label]="`${rule.id}: ${rule.resultDetail}`"
                           [attr.aria-pressed]="rule.isSelected"
-                          (click)="presenter.pick(rule.id)"
-                          (keydown.enter)="presenter.pick(rule.id)"
-                          (keydown.space)="$event.preventDefault(); presenter.pick(rule.id)"
+                          [presenterCommand]="{ click: presenter.pickCommand }"
+                          [presenterCommandParameter]="rule.id"
+                          [presenterCommandPreventDefault]="false"
+                          [presenterCommandStopPropagation]="false"
+                          [wortlautActivateCommand]="presenter.pickCommand"
+                          [wortlautActivateCommandParameter]="rule.id"
                         >
                           <div class="rule-text">
                             <span class="rule-head">
@@ -148,7 +154,10 @@
 
         <div slot="end" class="page-column-main pane-end">
           @if (presenter.run.active(); as active) {
-            <wortlaut-run-progress [run]="active" (cancel)="presenter.run.cancel()" />
+            <wortlaut-run-progress
+              [run]="active"
+              [presenterCommand]="{ cancel: presenter.cancelCommand }"
+            />
           }
           @if (presenter.run.failure(); as failure) {
             <mosaik-message variant="danger" header="The analysis failed" [content]="failure" />
@@ -192,7 +201,7 @@
                             size="small"
                             icon="sparkle"
                             iconSize="small"
-                            (click)="presenter.translateWithAi()"
+                            [presenterCommand]="{ click: presenter.translateCommand }"
                           />
                         </div>
                       } @else if (card.hasAi === 'patterns') {
@@ -205,7 +214,7 @@
                             icon="sparkle"
                             iconSize="small"
                             [isBusy]="presenter.aiBusy()"
-                            (click)="presenter.suggestPatterns()"
+                            [presenterCommand]="{ click: presenter.suggestPatternsCommand }"
                           />
                         </div>
                       }
@@ -257,7 +266,11 @@
                                               size="small"
                                               [label]="action.label"
                                               [disabled]="presenter.busy()"
-                                              (click)="presenter.act(action.id, row)"
+                                              [presenterCommand]="{ click: presenter.actCommand }"
+                                              [presenterCommandParameter]="{
+                                                action: action.id,
+                                                row: row,
+                                              }"
                                             />
                                           }
                                         }
@@ -278,7 +291,7 @@
                           label="Show more"
                           appearance="plain"
                           size="small"
-                          (click)="presenter.showMore()"
+                          [presenterCommand]="{ click: presenter.showMoreCommand }"
                         />
                       }
                     </div>

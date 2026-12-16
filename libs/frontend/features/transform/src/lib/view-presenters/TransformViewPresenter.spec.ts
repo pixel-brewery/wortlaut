@@ -8,6 +8,27 @@ import { describeState, TransformViewPresenter } from './TransformViewPresenter'
 
 // #endregion
 
+/**
+ * Lets the asynchronous work a command started settle.
+ */
+async function settle(): Promise<void> {
+  if (vi.isFakeTimers()) {
+    await vi.advanceTimersByTimeAsync(0);
+  } else {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
+/**
+ * Opens the view the way its View does, and lets it load.
+ *
+ * @param presenter The presenter.
+ */
+async function open(presenter: TransformViewPresenter): Promise<void> {
+  presenter.initialize();
+  await settle();
+}
+
 const OVERVIEW: TransformOverview = {
   source: 'lang.*.json',
   formats: [
@@ -52,6 +73,24 @@ function setUp() {
           return Promise.resolve([]);
         case 'run.latest':
           return Promise.resolve(payload.command === 'transform' ? latest : null);
+        case 'run.start':
+          return Promise.resolve({
+            id: `${payload.command}1`,
+            command: payload.command,
+            projectId: 'p1',
+            projectName: 'shop',
+            title: payload.command,
+            startedAt: new Date().toISOString(),
+            dryRun: true,
+            phase: 'Starting',
+            completed: 0,
+            total: 0,
+            detail: null,
+            batch: null,
+            log: [],
+          });
+        case 'run.cancel':
+          return Promise.resolve({});
         default:
           return Promise.reject(new Error(`Unexpected ${method}`));
       }
@@ -95,7 +134,7 @@ describe('TransformViewPresenter', () => {
     await session.refresh();
 
     // act
-    await presenter.load();
+    await open(presenter);
 
     // assert
     expect(presenter.formats().map((format) => [format.id, format.isChecked])).toEqual([
@@ -107,8 +146,8 @@ describe('TransformViewPresenter', () => {
     expect(presenter.sortNote()).toBe('12 keys in 2 files');
 
     // act
-    presenter.setFormat('ts', false);
-    presenter.setFormat('resx', false);
+    presenter.disableFormatCommand.execute('ts');
+    presenter.disableFormatCommand.execute('resx');
 
     // assert
     expect(presenter.transformLabel()).toBe('Transform 0 formats');
@@ -120,14 +159,14 @@ describe('TransformViewPresenter', () => {
     const { presenter, session } = setUp();
 
     await session.refresh();
-    await presenter.load();
+    await open(presenter);
 
     // assert
     expect(presenter.sameAs.value()).toEqual(['npx wortlaut transform', 'npx wortlaut sort']);
 
     // act
-    presenter.setFormat('ts', false);
-    presenter.setFormat('resx', false);
+    presenter.disableFormatCommand.execute('ts');
+    presenter.disableFormatCommand.execute('resx');
     await presenter.sameAs.reload();
 
     // assert
@@ -151,16 +190,70 @@ describe('TransformViewPresenter', () => {
     await session.refresh();
 
     // act
-    await presenter.load();
+    await open(presenter);
 
     // assert
     expect(presenter.selectedFile()?.preview).toBe('en');
     expect(presenter.resultTitle()).toBe('Result of the dry run');
 
     // act
-    presenter.pick('lang.de.ts');
+    presenter.pickCommand.execute('lang.de.ts');
 
     // assert
     expect(presenter.selectedFile()?.preview).toBe('de');
+  });
+
+  it('turns a format on, sorts in the order the user sets and stops the sort', async () => {
+    // arrange
+    const { presenter, session, request } = setUp();
+
+    await session.refresh();
+    await open(presenter);
+
+    // act
+    presenter.enableFormatCommand.execute('po');
+    presenter.setOrderCommand.execute('desc');
+
+    // assert
+    expect(presenter.transformLabel()).toBe('Transform 3 formats');
+    expect(presenter.order()).toBe('desc');
+
+    // act
+    presenter.sortCommand.execute();
+    await vi.waitFor(() => {
+      expect(presenter.isRunning()).toBe(true);
+    });
+    presenter.cancelCommand.execute();
+    await settle();
+
+    // assert
+    expect(request).toHaveBeenCalledWith('run.start', {
+      command: 'sort',
+      projectId: 'p1',
+      input: { order: 'desc' },
+    });
+    expect(request).toHaveBeenCalledWith('run.cancel', { runId: 'sort1' });
+  });
+
+  it('converts into the formats that are on and reads the catalogs again when asked', async () => {
+    // arrange
+    const { presenter, session, request } = setUp();
+
+    await session.refresh();
+    await open(presenter);
+    request.mockClear();
+
+    // act
+    presenter.transformCommand.execute();
+    presenter.reloadCommand.execute();
+    await settle();
+
+    // assert
+    expect(request).toHaveBeenCalledWith('run.start', {
+      command: 'transform',
+      projectId: 'p1',
+      input: { types: ['ts', 'resx'] },
+    });
+    expect(request).toHaveBeenCalledWith('transform.overview', { projectId: 'p1' });
   });
 });

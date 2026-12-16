@@ -19,6 +19,8 @@ import {
   RunCenter,
   ShellSession,
 } from '@pixel-brewery/wortlaut-frontend-core';
+import type { IValueChange } from '@pixel-brewery/wortlaut-frontend-ui';
+import { type Command, command, ViewPresenter } from '@pixel-brewery/presenter-angular';
 
 // #endregion
 
@@ -61,7 +63,7 @@ export function describeHint(hint: DetectHint): string {
  * holds only which row is selected, what the user named and what was ignored.
  */
 @Injectable()
-export class DetectViewPresenter {
+export class DetectViewPresenter extends ViewPresenter {
   // #region Fields
 
   private readonly _api = inject(DesktopApi);
@@ -82,6 +84,24 @@ export class DetectViewPresenter {
     header: string;
     content: string;
   } | null>(null);
+  private readonly _reloadCommand = command<void>(() => void this.load());
+  private readonly _scanCommand = command<void>(() => void this.onExecuteScanCommand());
+  private readonly _cancelCommand = command<void>(() => void this.run.cancel());
+  private readonly _skipTestsCommand = command<void>(() => this._skipTests.set(true));
+  private readonly _includeTestsCommand = command<void>(() => this._skipTests.set(false));
+  private readonly _showMoreCommand = command<void>(() =>
+    this._limit.update((limit) => limit + PAGE_SIZE),
+  );
+  private readonly _selectCommand = command<string>((id) => this._selectedId.set(id));
+  private readonly _nameKeyCommand = command<IValueChange<unknown>>((change) =>
+    this.onExecuteNameKeyCommand(change),
+  );
+  private readonly _ignoreCommand = command<void>(() => this.onExecuteIgnoreCommand());
+  private readonly _nameKeysCommand = command<void>(() => void this.onExecuteNameKeysCommand());
+  private readonly _applySelectedCommand = command<void>(
+    () => void this.onExecuteApplySelectedCommand(),
+  );
+  private readonly _applyAllCommand = command<void>(() => void this.onExecuteApplyAllCommand());
 
   // #endregion
 
@@ -91,9 +111,12 @@ export class DetectViewPresenter {
    * Constructs a new instance of the `DetectViewPresenter` class.
    */
   public constructor() {
+    super();
+
     bindShortcuts({
-      run: () => (this.run.isRunning() || !this._model().preset ? undefined : this.scan()),
-      suggest: () => (this.canNameKeys() ? this.nameKeysWithAi() : undefined),
+      run: () =>
+        this.run.isRunning() || !this._model().preset ? undefined : this.onExecuteScanCommand(),
+      suggest: () => (this.canNameKeys() ? this.onExecuteNameKeysCommand() : undefined),
       next: () => {
         this.selectNext();
       },
@@ -368,16 +391,135 @@ export class DetectViewPresenter {
    */
   public readonly busy = this._busy.asReadonly();
 
+  /**
+   * Gets the command that reads the settings again.
+   *
+   * @readonly
+   */
+  public get reloadCommand(): Command<void> {
+    return this._reloadCommand;
+  }
+
+  /**
+   * Gets the command that scans the project.
+   *
+   * @readonly
+   */
+  public get scanCommand(): Command<void> {
+    return this._scanCommand;
+  }
+
+  /**
+   * Gets the command that stops the scan that is going on.
+   *
+   * @readonly
+   */
+  public get cancelCommand(): Command<void> {
+    return this._cancelCommand;
+  }
+
+  /**
+   * Gets the command that keeps test files out of the scan.
+   *
+   * @readonly
+   */
+  public get skipTestsCommand(): Command<void> {
+    return this._skipTestsCommand;
+  }
+
+  /**
+   * Gets the command that takes test files into the scan.
+   *
+   * @readonly
+   */
+  public get includeTestsCommand(): Command<void> {
+    return this._includeTestsCommand;
+  }
+
+  /**
+   * Gets the command that shows more rows.
+   *
+   * @readonly
+   */
+  public get showMoreCommand(): Command<void> {
+    return this._showMoreCommand;
+  }
+
+  /**
+   * Gets the command that selects a row by its id.
+   *
+   * @readonly
+   */
+  public get selectCommand(): Command<string> {
+    return this._selectCommand;
+  }
+
+  /**
+   * Gets the command that names the key of the selected row with what the user typed.
+   *
+   * @readonly
+   */
+  public get nameKeyCommand(): Command<IValueChange<unknown>> {
+    return this._nameKeyCommand;
+  }
+
+  /**
+   * Gets the command that removes the selected row from this scan.
+   *
+   * @readonly
+   */
+  public get ignoreCommand(): Command<void> {
+    return this._ignoreCommand;
+  }
+
+  /**
+   * Gets the command that replaces the generated keys with proposals of the AI.
+   *
+   * @readonly
+   */
+  public get nameKeysCommand(): Command<void> {
+    return this._nameKeysCommand;
+  }
+
+  /**
+   * Gets the command that applies the selected row to the source and the catalog.
+   *
+   * @readonly
+   */
+  public get applySelectedCommand(): Command<void> {
+    return this._applySelectedCommand;
+  }
+
+  /**
+   * Gets the command that applies every row that can be applied.
+   *
+   * @readonly
+   */
+  public get applyAllCommand(): Command<void> {
+    return this._applyAllCommand;
+  }
+
   // #endregion
 
   // #region Methods
+
+  /**
+   * Loads the view when it opens.
+   *
+   * @public
+   * @override
+   */
+  public override initialize(): void {
+    super.initialize();
+    void this.load();
+  }
 
   /**
    * Loads the view, and finds a scan that went on or ended before a reload.
    *
    * @returns When it is loaded.
    */
-  public async load(): Promise<void> {
+  private async load(): Promise<void> {
     await this.settings.reload();
 
     const settings = this.settings.value();
@@ -397,44 +539,20 @@ export class DetectViewPresenter {
    *
    * @returns When the scan ended.
    */
-  public async scan(): Promise<void> {
+  private async onExecuteScanCommand(): Promise<void> {
     this._message.set(null);
     this._outcome.set(null);
     await this.startScan();
   }
 
   /**
-   * Sets whether test files stay out of the scan.
+   * Names the key of the selected row with what the user typed.
    *
-   * @param skipTests The new value.
+   * @param change The value of the key field.
    */
-  public setSkipTests(skipTests: boolean): void {
-    this._skipTests.set(skipTests);
-  }
-
-  /**
-   * Shows more rows.
-   */
-  public showMore(): void {
-    this._limit.update((limit) => limit + PAGE_SIZE);
-  }
-
-  /**
-   * Selects a row.
-   *
-   * @param id The row.
-   */
-  public select(id: string): void {
-    this._selectedId.set(id);
-  }
-
-  /**
-   * Names the key of the selected row.
-   *
-   * @param key The key.
-   */
-  public nameKey(key: string): void {
+  private onExecuteNameKeyCommand(change: IValueChange<unknown>): void {
     const row = this.selectedRow();
+    const key = typeof change.value === 'string' ? change.value : '';
 
     if (row) {
       this._names.update((names) => ({ ...names, [row.id]: key.trim() }));
@@ -444,7 +562,7 @@ export class DetectViewPresenter {
   /**
    * Removes the selected row from this scan.
    */
-  public ignore(): void {
+  private onExecuteIgnoreCommand(): void {
     const row = this.selectedRow();
 
     if (row) {
@@ -456,13 +574,13 @@ export class DetectViewPresenter {
   /**
    * Moves on to the next string that is still open, and back to the first after the last.
    */
-  public selectNext(): void {
+  private selectNext(): void {
     const rows = this.rows();
     const current = rows.findIndex((row) => row.isSelected);
     const next = rows[current + 1] ?? rows[0];
 
     if (next) {
-      this.select(next.id);
+      this._selectedId.set(next.id);
     }
   }
 
@@ -472,7 +590,7 @@ export class DetectViewPresenter {
    *
    * @returns When the answer is there.
    */
-  public async nameKeysWithAi(): Promise<void> {
+  private async onExecuteNameKeysCommand(): Promise<void> {
     const scan = this.run.output()?.scan;
     const rows = this.applicableRows().slice(0, MAX_NAMED_ROWS);
 
@@ -516,7 +634,7 @@ export class DetectViewPresenter {
    *
    * @returns When it is done.
    */
-  public async applySelected(): Promise<void> {
+  private async onExecuteApplySelectedCommand(): Promise<void> {
     const row = this.selectedRow();
 
     if (row && this.canApply()) {
@@ -529,7 +647,7 @@ export class DetectViewPresenter {
    *
    * @returns When it is done.
    */
-  public async applyAll(): Promise<void> {
+  private async onExecuteApplyAllCommand(): Promise<void> {
     const rows = this.applicableRows();
 
     if (rows.length > 0) {

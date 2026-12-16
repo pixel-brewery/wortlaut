@@ -39,7 +39,7 @@
       <wortlaut-failure-state
         header="This project could not be read"
         [message]="presenter.summary.error()"
-        (retry)="presenter.load()"
+        [presenterCommand]="{ retry: presenter.reloadCommand }"
       />
     } @else if (presenter.summary.value(); as summary) {
       @if (!summary.hasCatalogs) {
@@ -193,10 +193,7 @@
                 <div slot="content" class="card-pad">
                   <div class="bars">
                     @for (namespace of presenter.namespaces(); track namespace.name) {
-                      <div
-                        class="bar-row"
-                        [title]="namespace.name + ': ' + namespace.label + ' keys'"
-                      >
+                      <div class="bar-row" [title]="`${namespace.name}: ${namespace.label} keys`">
                         <code class="inline bar-name">{{ namespace.name }}</code>
                         <div class="bar-track">
                           <div class="bar" [style.width]="namespace.width"></div>
@@ -253,7 +250,7 @@
                               [label]="rule.result"
                               tabindex="0"
                               [attr.aria-label]="rule.detail"
-                              [attr.test-id]="'overview-rule-result-' + rule.id"
+                              [attr.test-id]="`overview-rule-result-${rule.id}`"
                             />
                           </mosaik-tooltip>
                         </li>
@@ -288,7 +285,7 @@
                         <li class="run row-line">
                           <div class="run-head">
                             <code class="inline strong">{{ run.title }}</code
-                            ><span class="note">{{ presenter.whenOf(run) }}</span>
+                            ><span class="note">{{ run | recentRunWhen: presenter.now() }}</span>
                           </div>
                           <div class="note">{{ run.detail }}</div>
                         </li>

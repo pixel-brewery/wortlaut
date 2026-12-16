@@ -9,6 +9,27 @@ import { AnalyzeViewPresenter, describeRule } from './AnalyzeViewPresenter';
 
 // #endregion
 
+/**
+ * Lets the asynchronous work a command started settle.
+ */
+async function settle(): Promise<void> {
+  if (vi.isFakeTimers()) {
+    await vi.advanceTimersByTimeAsync(0);
+  } else {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
+/**
+ * Opens the view the way its View does, and lets it load.
+ *
+ * @param presenter The presenter.
+ */
+async function open(presenter: AnalyzeViewPresenter): Promise<void> {
+  presenter.initialize();
+  await settle();
+}
+
 const OVERVIEW: AnalyzeOverview = {
   baseLocale: 'en',
   locales: ['en', 'de'],
@@ -174,7 +195,7 @@ describe('AnalyzeViewPresenter', () => {
     const { presenter, session } = setUp();
 
     await session.refresh();
-    await presenter.load();
+    await open(presenter);
 
     // assert
     expect(presenter.runLabel()).toBe('Run 2 rules');
@@ -184,8 +205,8 @@ describe('AnalyzeViewPresenter', () => {
     );
 
     // act
-    presenter.setRule('empty-values', false);
-    presenter.setRule('missing-translations', false);
+    presenter.disableRuleCommand.execute('empty-values');
+    presenter.disableRuleCommand.execute('missing-translations');
 
     // assert
     expect(presenter.runLabel()).toBe('Run 0 rules');
@@ -203,7 +224,7 @@ describe('AnalyzeViewPresenter', () => {
     await session.refresh();
 
     // act
-    await presenter.load();
+    await open(presenter);
 
     // assert
     expect(presenter.selectedId()).toBe('missing-translations');
@@ -211,7 +232,7 @@ describe('AnalyzeViewPresenter', () => {
     expect(presenter.rows()[0].localeA).toBeNull();
 
     // act
-    presenter.pick('empty-values');
+    presenter.pickCommand.execute('empty-values');
 
     // assert
     expect(presenter.card()?.title).toBe('No empty values');
@@ -222,10 +243,11 @@ describe('AnalyzeViewPresenter', () => {
     const { presenter, session, request } = setUp('pending');
 
     await session.refresh();
-    await presenter.load();
+    await open(presenter);
 
     // act
-    await presenter.act('allow', presenter.rows()[0]);
+    presenter.actCommand.execute({ action: 'allow', row: presenter.rows()[0] });
+    await settle();
 
     // assert
     expect(request).toHaveBeenCalledWith('config.addException', {
@@ -242,10 +264,11 @@ describe('AnalyzeViewPresenter', () => {
     const { presenter, session, request } = setUp();
 
     await session.refresh();
-    await presenter.load();
+    await open(presenter);
 
     // act
-    await presenter.act('declare-used', presenter.rows()[0]);
+    presenter.actCommand.execute({ action: 'declare-used', row: presenter.rows()[0] });
+    await settle();
 
     // assert
     expect(request).toHaveBeenCalledWith('config.addException', {
@@ -263,7 +286,7 @@ describe('AnalyzeViewPresenter', () => {
     });
 
     await session.refresh();
-    await presenter.load();
+    await open(presenter);
 
     // assert
     expect(presenter.prepared()).toEqual({
@@ -274,7 +297,8 @@ describe('AnalyzeViewPresenter', () => {
     expect(request).not.toHaveBeenCalledWith('config.addException', expect.anything());
 
     // act
-    await presenter.applyPrepared();
+    presenter.applyPreparedCommand.execute();
+    await settle();
 
     // assert
     expect(request).toHaveBeenCalledWith('config.addException', {
@@ -290,12 +314,13 @@ describe('AnalyzeViewPresenter', () => {
     const { presenter, session } = setUp();
 
     await session.refresh();
-    await presenter.load();
+    await open(presenter);
 
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
     // act
-    await presenter.translateWithAi();
+    presenter.translateCommand.execute();
+    await settle();
 
     // assert
     expect(TestBed.inject(AiHandoff).takeGenerate()?.keys).toEqual(
@@ -309,7 +334,7 @@ describe('AnalyzeViewPresenter', () => {
     const { presenter, session, request } = setUp();
 
     await session.refresh();
-    await presenter.load();
+    await open(presenter);
 
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     const original = request.getMockImplementation() as (
@@ -331,7 +356,8 @@ describe('AnalyzeViewPresenter', () => {
     );
 
     // act
-    await presenter.suggestPatterns();
+    presenter.suggestPatternsCommand.execute();
+    await settle();
 
     // assert
     expect(TestBed.inject(AiHandoff).takePattern()).toMatchObject({
@@ -347,7 +373,7 @@ describe('AnalyzeViewPresenter', () => {
     const { presenter, session, request } = setUp();
 
     await session.refresh();
-    await presenter.load();
+    await open(presenter);
 
     const original = request.getMockImplementation() as (
       method: string,
@@ -361,10 +387,59 @@ describe('AnalyzeViewPresenter', () => {
     );
 
     // act
-    await presenter.suggestPatterns();
+    presenter.suggestPatternsCommand.execute();
+    await settle();
 
     // assert
     expect(presenter.aiMessage()).toBe('No AI provider is set up.');
+  });
+});
+
+describe('AnalyzeViewPresenter commands', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+  });
+
+  it('turns a rule on again and leaves what the test lab prepared', async () => {
+    // arrange
+    const { presenter, session, request } = setUp('pending', {
+      prepare: 'usedKeys',
+      pattern: 'loc.*',
+    });
+
+    await session.refresh();
+    await open(presenter);
+
+    // act
+    presenter.enableRuleCommand.execute('unused-keys');
+    presenter.dismissPreparedCommand.execute();
+
+    // assert
+    expect(presenter.runLabel()).toBe('Run 3 rules');
+    expect(presenter.prepared()).toBeNull();
+    expect(request).not.toHaveBeenCalledWith('config.addException', expect.anything());
+  });
+
+  it('runs the rules that are on and reads the rules again when asked', async () => {
+    // arrange
+    const { presenter, session, request } = setUp();
+
+    await session.refresh();
+    await open(presenter);
+    request.mockClear();
+
+    // act
+    presenter.runCommand.execute();
+    presenter.reloadCommand.execute();
+    await settle();
+
+    // assert
+    expect(request).toHaveBeenCalledWith('run.start', {
+      command: 'analyze',
+      projectId: 'p1',
+      input: { rules: ['empty-values', 'missing-translations'] },
+    });
+    expect(request).toHaveBeenCalledWith('analyze.overview', { projectId: 'p1' });
   });
 });
 
@@ -460,7 +535,7 @@ describe('rules of a pack in Analyze', () => {
     await session.refresh();
 
     // act
-    await presenter.load();
+    await open(presenter);
 
     // assert
     expect(presenter.groups().map((group) => group.label)).toEqual([
@@ -478,11 +553,12 @@ describe('rules of a pack in Analyze', () => {
     const { presenter, session, request } = setUp();
 
     await session.refresh();
-    await presenter.load();
+    await open(presenter);
     request.mockClear();
 
     // act
-    await presenter.act('allow-for-rule', PACK_RESULT.rows[0]);
+    presenter.actCommand.execute({ action: 'allow-for-rule', row: PACK_RESULT.rows[0] });
+    await settle();
 
     // assert
     expect(request).toHaveBeenCalledWith('config.addRuleException', {

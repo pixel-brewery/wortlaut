@@ -13,7 +13,7 @@
         icon="play"
         iconSize="small"
         [disabled]="presenter.run.isRunning() || !presenter.form.preset().value()"
-        (click)="presenter.scan()"
+        [presenterCommand]="{ click: presenter.scanCommand }"
       />
     </div>
 
@@ -23,7 +23,7 @@
       <wortlaut-failure-state
         header="This project could not be read"
         [message]="presenter.settings.error()"
-        (retry)="presenter.load()"
+        [presenterCommand]="{ retry: presenter.reloadCommand }"
       />
     } @else if (presenter.settings.value(); as settings) {
       <wortlaut-dry-run-notice />
@@ -84,8 +84,10 @@
                 <mosaik-toggle-switch
                   aria-label="Skip test files"
                   [isChecked]="presenter.skipTests()"
-                  (checked)="presenter.setSkipTests(true)"
-                  (unchecked)="presenter.setSkipTests(false)"
+                  [presenterCommand]="{
+                    checked: presenter.skipTestsCommand,
+                    unchecked: presenter.includeTestsCommand,
+                  }"
                 />
               </div>
               <div class="same-as row-divider">
@@ -98,7 +100,10 @@
 
         <div slot="end" class="page-column-main pane-end">
           @if (presenter.run.active(); as active) {
-            <wortlaut-run-progress [run]="active" (cancel)="presenter.run.cancel()" />
+            <wortlaut-run-progress
+              [run]="active"
+              [presenterCommand]="{ cancel: presenter.cancelCommand }"
+            />
           }
 
           @if (presenter.run.failure(); as failure) {
@@ -147,7 +152,7 @@
                     iconSize="small"
                     [disabled]="!presenter.canNameKeys()"
                     [isBusy]="presenter.isNaming()"
-                    (click)="presenter.nameKeysWithAi()"
+                    [presenterCommand]="{ click: presenter.nameKeysCommand }"
                   />
                   <mosaik-button
                     label="Apply all"
@@ -156,7 +161,7 @@
                     size="small"
                     [disabled]="!presenter.canApplyAll()"
                     [isBusy]="presenter.busy()"
-                    (click)="presenter.applyAll()"
+                    [presenterCommand]="{ click: presenter.applyAllCommand }"
                   />
                 </div>
               </mosaik-card-header>
@@ -180,12 +185,15 @@
                           @for (row of presenter.rows(); track row.id) {
                             <mosaik-table-body-row
                               tabindex="0"
-                              [attr.test-id]="'detect-result-' + row.id"
+                              [attr.test-id]="`detect-result-${row.id}`"
                               [attr.aria-selected]="row.isSelected"
                               [isSelected]="row.isSelected"
-                              (click)="presenter.select(row.id)"
-                              (keydown.enter)="presenter.select(row.id)"
-                              (keydown.space)="$event.preventDefault(); presenter.select(row.id)"
+                              [presenterCommand]="{ click: presenter.selectCommand }"
+                              [presenterCommandParameter]="row.id"
+                              [presenterCommandPreventDefault]="false"
+                              [presenterCommandStopPropagation]="false"
+                              [wortlautActivateCommand]="presenter.selectCommand"
+                              [wortlautActivateCommandParameter]="row.id"
                             >
                               <mosaik-table-body-cell
                                 ><span class="cell-text cell-strong">{{
@@ -240,7 +248,7 @@
                       label="Show more"
                       appearance="plain"
                       size="small"
-                      (click)="presenter.showMore()"
+                      [presenterCommand]="{ click: presenter.showMoreCommand }"
                     />
                   }
                 </div>
@@ -262,7 +270,7 @@
                         label="Ignore"
                         appearance="plain"
                         size="small"
-                        (click)="presenter.ignore()"
+                        [presenterCommand]="{ click: presenter.ignoreCommand }"
                       />
                       <mosaik-button
                         label="Apply to source and catalog"
@@ -271,7 +279,7 @@
                         size="small"
                         [disabled]="!presenter.canApply()"
                         [isBusy]="presenter.busy()"
-                        (click)="presenter.applySelected()"
+                        [presenterCommand]="{ click: presenter.applySelectedCommand }"
                       />
                     </div>
                   </div>
@@ -281,7 +289,7 @@
                         label="Key"
                         [value]="presenter.selectedKey()"
                         [invalid]="presenter.keyError() !== null"
-                        (input)="onKeyInput($event)"
+                        [wortlautValueCommand]="presenter.nameKeyCommand"
                       />
                       @if (presenter.keyError(); as error) {
                         <span role="alert" class="note key-error">{{ error }}</span>
