@@ -5,9 +5,16 @@ import { Router } from '@angular/router';
 import type { ProjectList, RunBatch } from '@pixel-brewery/wortlaut-contracts';
 import { DesktopApi, ShellSession } from '@pixel-brewery/wortlaut-frontend-core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { projectStateBadge, ProjectsViewPresenter } from './ProjectsViewPresenter';
+import { projectKeys, projectStateBadge, ProjectsViewPresenter } from './ProjectsViewPresenter';
 
 // #endregion
+
+/**
+ * Lets the asynchronous work a command started settle.
+ */
+async function settle(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
 
 const WORKSPACE = { id: 'w1', code: 'AC', color: 'teal', name: 'Acme' } as const;
 const STATE = {
@@ -196,12 +203,14 @@ describe('ProjectsViewPresenter', () => {
     }));
     const { presenter, api } = setUp({ list: { ...LIST, rows }, batch: null });
     await presenter.list.reload();
+    TestBed.tick();
     expect(presenter.visibleRows()).toHaveLength(100);
     expect(presenter.rows()).toHaveLength(150);
 
     // act
-    presenter.showMoreRows();
-    await presenter.runAll();
+    presenter.showMoreRowsCommand.execute();
+    presenter.runAllCommand.execute();
+    await settle();
 
     // assert
     expect(presenter.visibleRows().at(-1)?.id).toBe('project-149');
@@ -221,11 +230,12 @@ describe('ProjectsViewPresenter', () => {
     }));
     const { presenter, session } = setUp({ batch: { ...BATCH, rows } });
     await session.refresh();
-    await presenter.loadBatch();
+    presenter.initialize();
+    await settle();
     expect(presenter.visibleBatchRows()).toHaveLength(100);
 
     // act
-    presenter.showMoreBatchRows();
+    presenter.showMoreBatchRowsCommand.execute();
 
     // assert
     expect(presenter.visibleBatchRows().at(-1)?.runId).toBe('run-149');
@@ -278,7 +288,7 @@ describe('ProjectsViewPresenter', () => {
     expect(presenter.runLabel()).toBe('Run analyze');
     expect(presenter.sameAs()).toBe('yarn nx run-many --target=intl --configuration=analyze');
 
-    presenter.pickCommand('detect');
+    presenter.pickCommandCommand.execute('detect');
 
     expect(presenter.runLabel()).toBe('Run detect');
     expect(presenter.sameAs()).toBe('yarn nx run-many --target=intl --configuration=detect');
@@ -298,7 +308,8 @@ describe('ProjectsViewPresenter', () => {
     await presenter.list.reload();
 
     // act
-    await presenter.runAll();
+    presenter.runAllCommand.execute();
+    await settle();
 
     // assert
     expect(api.request).toHaveBeenCalledWith('run.startAll', {
@@ -317,7 +328,8 @@ describe('ProjectsViewPresenter', () => {
     expect(presenter.batchTitle()).toBe('Analyze, dry run');
 
     // act
-    await presenter.cancelAll();
+    presenter.cancelAllCommand.execute();
+    await settle();
 
     // assert
     expect(api.request).toHaveBeenCalledWith('run.cancelBatch', { batchId: 'b1' });
@@ -330,8 +342,9 @@ describe('ProjectsViewPresenter', () => {
     await presenter.list.reload();
 
     // act
-    presenter.pickCommand('generate');
-    await presenter.runAll();
+    presenter.pickCommandCommand.execute('generate');
+    presenter.runAllCommand.execute();
+    await settle();
 
     // assert
     expect(presenter.runLabel()).toBe('Run generate');
@@ -350,11 +363,11 @@ describe('ProjectsViewPresenter', () => {
     expect(presenter.rows().map((row) => row.id)).toEqual(['p1', 'p2', 'p3', 'p4']);
     expect(presenter.footer()).toBe('4 projects');
 
-    presenter.pickFilter('attention');
+    presenter.pickFilterCommand.execute('attention');
     expect(presenter.rows().map((row) => row.id)).toEqual(['p1', 'p3']);
     expect(presenter.footer()).toBe('2 of 4 projects');
 
-    presenter.pickFilter('all');
+    presenter.pickFilterCommand.execute('all');
     presenter.searchForm.text().value.set(' LIBS/');
     expect(presenter.rows().map((row) => row.id)).toEqual(['p4']);
 
@@ -362,19 +375,28 @@ describe('ProjectsViewPresenter', () => {
     expect(presenter.rows()).toEqual([]);
   });
 
-  it('writes a dash for a project that could not be read', async () => {
-    const { presenter } = setUp();
+  it('writes a dash for a project that could not be read', () => {
+    expect(projectKeys(LIST.rows[0])).toBe('1,000');
+    expect(projectKeys(LIST.rows[2])).toBe('–');
+  });
 
-    await presenter.list.reload();
+  it('reads the projects and the last Run on all projects when the view opens', async () => {
+    const { presenter, api, session } = setUp();
 
-    expect(presenter.keysOf(LIST.rows[0])).toBe('1,000');
-    expect(presenter.keysOf(LIST.rows[2])).toBe('–');
+    await session.refresh();
+    presenter.initialize();
+    await settle();
+
+    expect(presenter.list.value()).toEqual(LIST);
+    expect(api.request).toHaveBeenCalledWith('run.batch', { workspaceId: 'w1' });
+    expect(presenter.batchRows()).toHaveLength(4);
   });
 
   it('opens a project through main', async () => {
     const { presenter, api, navigate } = setUp();
 
-    await presenter.open('p1');
+    presenter.openCommand.execute('p1');
+    await settle();
 
     expect(api.request).toHaveBeenCalledWith('shell.setProject', { projectId: 'p1' });
     expect(navigate).toHaveBeenCalledWith(['/overview']);
@@ -384,7 +406,8 @@ describe('ProjectsViewPresenter', () => {
     const { presenter, navigate, session } = setUp();
 
     await session.refresh();
-    await presenter.addProject();
+    presenter.addProjectCommand.execute();
+    await settle();
 
     expect(navigate).toHaveBeenCalledWith(['/setup'], {
       queryParams: { folder: 't1', workspace: 'w1' },

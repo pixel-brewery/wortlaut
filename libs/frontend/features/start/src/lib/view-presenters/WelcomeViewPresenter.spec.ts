@@ -5,9 +5,16 @@ import { Router } from '@angular/router';
 import type { IpcEvent, WorkspaceRecent } from '@pixel-brewery/wortlaut-contracts';
 import { DesktopApi } from '@pixel-brewery/wortlaut-frontend-core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { WelcomeViewPresenter } from './WelcomeViewPresenter';
+import { describeRecentWorkspace, WelcomeViewPresenter } from './WelcomeViewPresenter';
 
 // #endregion
+
+/**
+ * Lets the asynchronous work a command started settle.
+ */
+async function settle(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
 
 const FOLDER = {
   token: '6f1b1c1e-0d3a-4f5e-9a2b-1c2d3e4f5a6b',
@@ -64,24 +71,32 @@ describe('WelcomeViewPresenter', () => {
   });
 
   it('writes the line of a recent workspace from its last known state', () => {
-    const { presenter } = setUp(() => Promise.resolve(null));
-
-    expect(presenter.detailOf(WORKSPACE)).toBe('1 project · 858 keys · English and German');
-    expect(presenter.detailOf({ ...WORKSPACE, locales: [], keyCount: 0, projectCount: 0 })).toBe(
-      '0 projects · 0 keys · No locales yet',
-    );
+    expect(describeRecentWorkspace(WORKSPACE)).toBe('1 project · 858 keys · English and German');
+    expect(
+      describeRecentWorkspace({ ...WORKSPACE, locales: [], keyCount: 0, projectCount: 0 }),
+    ).toBe('0 projects · 0 keys · No locales yet');
   });
 
   it('says when the folder of a recent workspace is gone', () => {
-    const { presenter } = setUp(() => Promise.resolve(null));
+    expect(describeRecentWorkspace({ ...WORKSPACE, folderMissing: true })).toBe(
+      'The folder is gone',
+    );
+  });
 
-    expect(presenter.detailOf({ ...WORKSPACE, folderMissing: true })).toBe('The folder is gone');
+  it('reads the recent workspaces when the view opens', async () => {
+    const { presenter } = setUp(() => Promise.resolve([WORKSPACE]));
+
+    presenter.initialize();
+    await settle();
+
+    expect(presenter.recent.value()).toEqual([WORKSPACE]);
   });
 
   it('goes on to Project setup with the token of a chosen folder', async () => {
     const { presenter, navigate } = setUp(() => Promise.resolve({ folder: FOLDER }));
 
-    await presenter.chooseFolder();
+    presenter.chooseFolderCommand.execute();
+    await settle();
 
     expect(navigate).toHaveBeenCalledWith(['/setup'], { queryParams: { folder: FOLDER.token } });
   });
@@ -89,7 +104,8 @@ describe('WelcomeViewPresenter', () => {
   it('stays here when the dialog is cancelled', async () => {
     const { presenter, navigate } = setUp(() => Promise.resolve({ folder: null }));
 
-    await presenter.chooseFolder();
+    presenter.chooseFolderCommand.execute();
+    await settle();
 
     expect(navigate).not.toHaveBeenCalled();
     expect(presenter.message()).toBeNull();
@@ -100,7 +116,8 @@ describe('WelcomeViewPresenter', () => {
       Promise.reject(new Error('This folder cannot be read.')),
     );
 
-    await presenter.chooseFolder();
+    presenter.chooseFolderCommand.execute();
+    await settle();
 
     expect(navigate).not.toHaveBeenCalled();
     expect(presenter.message()).toBe('This folder cannot be read.');
@@ -120,7 +137,8 @@ describe('WelcomeViewPresenter', () => {
   it('opens a workspace where main says', async () => {
     const { presenter, navigate } = setUp(() => Promise.resolve({ next: 'overview' }));
 
-    await presenter.open('w1');
+    presenter.openCommand.execute('w1');
+    await settle();
 
     expect(navigate).toHaveBeenCalledWith(['/overview']);
   });

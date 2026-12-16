@@ -1,15 +1,6 @@
+// The templates render into the dialog's slots, so the host itself stays empty.
 :host {
-  display: inline-flex;
-}
-
-.locale-picker-dialog {
-  --dialog-max-width: calc(100vw - var(--mosaik-layout-space) * 4);
-  --dialog-max-height: calc(100dvh - var(--mosaik-layout-space) * 4);
-}
-
-.locale-picker-dialog::part(root) {
-  width: min(calc(var(--mosaik-layout-space) * 72), calc(100vw - var(--mosaik-layout-space) * 4));
-  height: min(calc(var(--mosaik-layout-space) * 76), calc(100dvh - var(--mosaik-layout-space) * 4));
+  display: none;
 }
 
 .picker-content,
@@ -19,10 +10,17 @@
 }
 
 .picker-content {
-  // Give the list a bounded flex height without adding DialogContent's internal scroll owner.
+  // The dialog keeps its former height: the window-bounded dialog height without its header, actions and gaps.
+  // A bounded height gives the list its own scroll owner instead of DialogContent's.
   display: flex;
   flex-direction: column;
-  flex: 1 1 0;
+  flex: 0 0 auto;
+  height: calc(
+    min(calc(var(--mosaik-layout-space) * 76), calc(100dvh - var(--mosaik-layout-space) * 4)) - var(
+        --mosaik-layout-space
+      ) *
+      19.5
+  );
   overflow: hidden;
 }
 

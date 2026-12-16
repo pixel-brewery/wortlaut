@@ -14,7 +14,9 @@
         class="rail"
         orientation="vertical"
         aria-label="Setup steps"
-        (activeStepChanged)="onStepChanged($event)"
+        [presenterCommand]="{ activeStepChanged: presenter.changeStepCommand }"
+        [presenterCommandPreventDefault]="false"
+        [presenterCommandStopPropagation]="false"
       >
         @for (step of presenter.steps(); track step.id) {
           <mosaik-stepper-item
@@ -48,7 +50,7 @@
         <wortlaut-failure-state
           header="This folder could not be inspected"
           [message]="presenter.inspection.error()"
-          (retry)="presenter.inspection.reload()"
+          [presenterCommand]="{ retry: presenter.reloadInspectionCommand }"
         />
       } @else if (presenter.inspection.value(); as inspection) {
         <header class="page-title">
@@ -132,7 +134,7 @@
                             presenter.choosingSourceRoot()
                           "
                           [isBusy]="presenter.choosingSourceRoot()"
-                          (click)="presenter.chooseSourceRoot()"
+                          [presenterCommand]="{ click: presenter.chooseSourceRootCommand }"
                         />
                       </mosaik-filebox>
                       <span id="source-root-evidence" class="note"
@@ -147,11 +149,7 @@
                 <mosaik-message
                   variant="info"
                   header="This project brings its configuration"
-                  [content]="
-                    'Source settings come from ' +
-                    configuration.file +
-                    '. You can edit them in Project settings after setup.'
-                  "
+                  [content]="`Source settings come from ${configuration.file}. You can edit them in Project settings after setup.`"
                 />
               }
               <mosaik-card aria-label="Catalogs found">
@@ -168,7 +166,7 @@
                     variant="neutral"
                     appearance="outline"
                     size="small"
-                    (click)="presenter.addCatalogFolder()"
+                    [presenterCommand]="{ click: presenter.addCatalogFolderCommand }"
                   />
                 </div>
                 <div slot="content" class="catalog-content">
@@ -207,7 +205,7 @@
                                 >
                                 <mosaik-table-body-cell
                                   ><span class="muted">{{
-                                    formatName(catalog.format)
+                                    catalog.format | catalogFormat
                                   }}</span></mosaik-table-body-cell
                                 >
                               </mosaik-table-body-row>
@@ -278,9 +276,14 @@
                       {{ presenter.targetLocaleCount() }} target languages selected
                     </p>
                   </div>
-                  <wortlaut-locale-picker
-                    [excludedCodes]="presenter.localePickerExcludedCodes()"
-                    (localesAdded)="presenter.addLocales($event)"
+                  <mosaik-button
+                    test-id="add-target-languages"
+                    icon="add"
+                    appearance="outline"
+                    size="small"
+                    aria-label="Add target languages"
+                    [disabled]="!presenter.canAddLocales()"
+                    [presenterCommand]="{ click: presenter.addLocalesCommand }"
                   />
                 </div>
                 <div slot="content" class="targets">
@@ -290,11 +293,16 @@
                         <mosaik-chip
                           class="locale-flag"
                           [icon]="(locale.code | localeFlag) ?? ''"
-                          [label]="locale.name + ' (' + locale.code + ')'"
+                          [label]="`${locale.name} (${locale.code})`"
                           [isCheckable]="true"
                           [isChecked]="locale.isChecked"
-                          (checked)="presenter.setLocale(locale.code, true)"
-                          (unchecked)="presenter.setLocale(locale.code, false)"
+                          [presenterCommand]="{
+                            checked: presenter.checkLocaleCommand,
+                            unchecked: presenter.uncheckLocaleCommand,
+                          }"
+                          [presenterCommandParameter]="locale.code"
+                          [presenterCommandPreventDefault]="false"
+                          [presenterCommandStopPropagation]="false"
                         />
                         <span class="note">{{ locale.note }}</span>
                       </div>
@@ -327,7 +335,7 @@
                     <wortlaut-failure-state
                       header="AI connections could not be checked"
                       [message]="presenter.providers.error()"
-                      (retry)="presenter.providers.reload()"
+                      [presenterCommand]="{ retry: presenter.reloadProvidersCommand }"
                     />
                   } @else {
                     <div class="provider-group-heading">
@@ -342,13 +350,18 @@
                       @for (provider of presenter.providerChoices(); track provider.id) {
                         @if (provider.kind === 'local') {
                           <mosaik-choice
-                            [icon]="providerIcons[provider.id]"
+                            [icon]="provider.id | providerIcon"
                             [additional]="provider.note"
                             [label]="provider.name"
                             [value]="provider.id"
                             [isChecked]="provider.isChecked"
-                            (checked)="presenter.pickProvider(provider.id)"
-                            (unchecked)="presenter.deselectProvider(provider.id)"
+                            [presenterCommand]="{
+                              checked: presenter.pickProviderCommand,
+                              unchecked: presenter.deselectProviderCommand,
+                            }"
+                            [presenterCommandParameter]="provider.id"
+                            [presenterCommandPreventDefault]="false"
+                            [presenterCommandStopPropagation]="false"
                           />
                         }
                       }
@@ -365,13 +378,18 @@
                       @for (provider of presenter.providerChoices(); track provider.id) {
                         @if (provider.kind === 'key') {
                           <mosaik-choice
-                            [icon]="providerIcons[provider.id]"
+                            [icon]="provider.id | providerIcon"
                             [additional]="provider.note"
                             [label]="provider.name"
                             [value]="provider.id"
                             [isChecked]="provider.isChecked"
-                            (checked)="presenter.pickProvider(provider.id)"
-                            (unchecked)="presenter.deselectProvider(provider.id)"
+                            [presenterCommand]="{
+                              checked: presenter.pickProviderCommand,
+                              unchecked: presenter.deselectProviderCommand,
+                            }"
+                            [presenterCommandParameter]="provider.id"
+                            [presenterCommandPreventDefault]="false"
+                            [presenterCommandStopPropagation]="false"
                           />
                         }
                       }
@@ -385,7 +403,7 @@
                         placeholder="Paste your API key"
                         [revealable]="true"
                         [value]="presenter.aiKey()"
-                        (input)="onKey($event)"
+                        [wortlautValueCommand]="presenter.typeKeyCommand"
                       />
                       <span class="note">Stored in the system keychain, never in the project.</span>
                     </div>
@@ -412,7 +430,7 @@
             variant="neutral"
             appearance="plain"
             [disabled]="presenter.busy() || presenter.choosingSourceRoot()"
-            (click)="presenter.back()"
+            [presenterCommand]="{ click: presenter.backCommand }"
           />
           <div class="actions">
             @if (presenter.step() === 'ai') {
@@ -421,7 +439,7 @@
                 variant="neutral"
                 appearance="outline"
                 [disabled]="!presenter.canFinish()"
-                (click)="presenter.finish(true)"
+                [presenterCommand]="{ click: presenter.skipAiCommand }"
               />
               <mosaik-button
                 label="Open project"
@@ -430,7 +448,7 @@
                 appearance="solid"
                 [disabled]="!presenter.canFinish()"
                 [isBusy]="presenter.busy()"
-                (click)="presenter.finish()"
+                [presenterCommand]="{ click: presenter.finishCommand }"
               />
             } @else {
               <mosaik-button
@@ -439,7 +457,7 @@
                 variant="primary"
                 appearance="solid"
                 [disabled]="!presenter.canFinish()"
-                (click)="presenter.next()"
+                [presenterCommand]="{ click: presenter.nextCommand }"
               />
             }
           </div>

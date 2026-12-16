@@ -1,35 +1,18 @@
-<mosaik-button
-  #trigger
-  test-id="add-target-languages"
-  icon="add"
-  appearance="outline"
-  size="small"
-  aria-label="Add target languages"
-  [disabled]="available().length === 0"
-  (click)="open()"
-/>
-
-<mosaik-dialog
-  test-id="locale-picker-dialog"
-  class="locale-picker-dialog"
-  [isOpen]="isOpen()"
-  [hasBackdrop]="true"
-  [pressEscapeToClose]="true"
-  (opened)="onOpened()"
-  (closeAttempted)="onCloseAttempted()"
-  (closed)="onClosed()"
->
+<ng-template mosaikDialogHeader>
   <mosaik-dialog-header slot="header">
     <mosaik-dialog-header-text slot="header" text="Add target languages" />
   </mosaik-dialog-header>
-  <div slot="content" class="picker-content">
+</ng-template>
+<ng-template mosaikDialogContent>
+  <div class="picker-content" test-id="locale-picker-dialog">
     <div class="picker-body">
       <p class="note">Choose languages to add to this project. Existing locales stay unchanged.</p>
       <mosaik-searchbox
         test-id="locale-picker-search"
         aria-label="Search languages"
         placeholder="Search language name or ISO code"
-        [formField]="searchForm.text"
+        wortlautInitialFocus
+        [formField]="presenter.searchForm.text"
       />
       <div
         class="language-list"
@@ -37,14 +20,19 @@
         aria-label="Available target languages"
         test-id="locale-picker-options"
       >
-        @for (language of visible(); track language.code) {
+        @for (language of presenter.visible(); track language.code) {
           <div class="language-option">
             <mosaik-checkbox
               [label]="language.name"
-              [attr.test-id]="'locale-option-' + language.code"
-              [isChecked]="selected().has(language.code)"
-              (checked)="setSelected(language.code, true)"
-              (unchecked)="setSelected(language.code, false)"
+              [attr.test-id]="`locale-option-${language.code}`"
+              [isChecked]="presenter.selected().has(language.code)"
+              [presenterCommand]="{
+                checked: presenter.checkCommand,
+                unchecked: presenter.uncheckCommand,
+              }"
+              [presenterCommandParameter]="language.code"
+              [presenterCommandPreventDefault]="false"
+              [presenterCommandStopPropagation]="false"
             >
               <wortlaut-locale-label slot="label" [code]="language.code" [label]="language.name" />
             </mosaik-checkbox>
@@ -56,23 +44,24 @@
       </div>
     </div>
   </div>
+</ng-template>
+<ng-template mosaikDialogActions>
+  @let count = presenter.selectedCodes().length;
   <mosaik-dialog-actions slot="actions">
-    <span class="selection-count" role="status" aria-live="polite"
-      >{{ selectedCodes().length }} selected</span
-    >
+    <span class="selection-count" role="status" aria-live="polite">{{ count }} selected</span>
     <mosaik-button
       label="Cancel"
       appearance="plain"
       test-id="locale-picker-cancel"
-      (click)="close()"
+      [presenterCommand]="{ click: presenter.cancelCommand }"
     />
     <mosaik-button
       label="Add languages"
       variant="primary"
       appearance="solid"
       test-id="locale-picker-add"
-      [disabled]="selectedCodes().length === 0"
-      (click)="add()"
+      [disabled]="count === 0"
+      [presenterCommand]="{ click: presenter.addCommand }"
     />
   </mosaik-dialog-actions>
-</mosaik-dialog>
+</ng-template>

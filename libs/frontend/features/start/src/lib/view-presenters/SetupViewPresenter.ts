@@ -3,6 +3,7 @@
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { form, required } from '@angular/forms/signals';
 import { ActivatedRoute, Router } from '@angular/router';
+import { type Command, command, ViewPresenter } from '@pixel-brewery/presenter-angular';
 import type {
   AiProviderId,
   ProjectInspection,
@@ -18,6 +19,9 @@ import {
   presetName,
   workspaceCodeOf,
 } from '@pixel-brewery/wortlaut-frontend-core';
+import type { IValueChange } from '@pixel-brewery/wortlaut-frontend-ui';
+import { localePickerOptions } from '../utils/localePickerOptions';
+import { LocalePicker } from '../services/LocalePicker';
 
 // #endregion
 
@@ -47,6 +51,35 @@ const STEPS: ReadonlyArray<{ id: SetupStep | 'folder'; label: string; descriptio
 ];
 
 /**
+ * The registered Mosaik brand icons of the providers.
+ */
+const PROVIDER_ICONS: Readonly<Record<AiProviderId, string>> = {
+  'claude-code': 'aiClaude',
+  codex: 'aiCodex',
+  opencode: 'aiOpenCode',
+  openai: 'aiOpenAI',
+  google: 'aiGemini',
+};
+
+/**
+ * Names the registered Mosaik brand icon of a provider choice.
+ *
+ * @param id The provider.
+ * @returns The name of its icon.
+ */
+export function providerIcon(id: AiProviderId): string {
+  return PROVIDER_ICONS[id];
+}
+
+/**
+ * The cancelable change of the active step that the rail reports.
+ */
+export interface IStepChange {
+  newIndex: number;
+  cancel?: boolean;
+}
+
+/**
  * A target locale to choose, with its true state.
  */
 export interface ILocaleChoice {
@@ -61,10 +94,11 @@ export interface ILocaleChoice {
  * user's profile, and for a project without a configuration of its own proposes `wortlaut.config.json` as a change set.
  */
 @Injectable()
-export class SetupViewPresenter {
+export class SetupViewPresenter extends ViewPresenter {
   // #region Fields
 
   private readonly _api = inject(DesktopApi);
+  private readonly _localePicker = inject(LocalePicker);
   private readonly _router = inject(Router);
   private readonly _route = inject(ActivatedRoute);
   private readonly _folderToken = this._route.snapshot.queryParamMap.get('folder');
@@ -82,6 +116,31 @@ export class SetupViewPresenter {
   private readonly _color: WorkspaceColor = 'teal';
   private readonly _dryRun = signal(true);
   private _chosenPreset: string | null = null;
+  private _pickingLocales = false;
+  private readonly _reloadInspectionCommand = command<void>(() => void this.inspection.reload());
+  private readonly _reloadProvidersCommand = command<void>(() => void this.providers.reload());
+  private readonly _changeStepCommand = command<IStepChange>((change) =>
+    this.onExecuteChangeStepCommand(change),
+  );
+  private readonly _chooseSourceRootCommand = command<void>(() => void this.chooseSourceRoot());
+  private readonly _addCatalogFolderCommand = command<void>(() => void this.addCatalogFolder());
+  private readonly _addLocalesCommand = command<void>(() => void this.onExecuteAddLocalesCommand());
+  private readonly _checkLocaleCommand = command<string>((code) => this.setLocale(code, true));
+  private readonly _uncheckLocaleCommand = command<string>((code) => this.setLocale(code, false));
+  private readonly _pickProviderCommand = command<AiProviderId>((provider) =>
+    this._aiProvider.set(provider),
+  );
+  private readonly _deselectProviderCommand = command<AiProviderId>((provider) =>
+    this.onExecuteDeselectProviderCommand(provider),
+  );
+  private readonly _typeKeyCommand = command<IValueChange>(({ value }) =>
+    // The password box hands over its value as the event.
+    this._aiKey.set(String(value)),
+  );
+  private readonly _backCommand = command<void>(() => void this.back());
+  private readonly _nextCommand = command<void>(() => this.next());
+  private readonly _finishCommand = command<void>(() => void this.finish());
+  private readonly _skipAiCommand = command<void>(() => void this.finish(true));
 
   // #endregion
 
@@ -91,6 +150,8 @@ export class SetupViewPresenter {
    * Constructs a new instance of the `SetupViewPresenter` class.
    */
   public constructor() {
+    super();
+
     // The source root follows the preset, so a preset the user picks means another look at the folder.
     effect(() => {
       const { preset } = this._model();
@@ -351,6 +412,15 @@ export class SetupViewPresenter {
   ]);
 
   /**
+   * Gets whether the add-language dialog has a language left to offer.
+   *
+   * @readonly
+   */
+  public readonly canAddLocales = computed(
+    () => localePickerOptions(this.localePickerExcludedCodes()).length > 0,
+  );
+
+  /**
    * Gets the selected target count, with the base locale excluded.
    *
    * @readonly
@@ -425,16 +495,163 @@ export class SetupViewPresenter {
         };
   });
 
+  /**
+   * Gets the command that looks through the folder again.
+   *
+   * @readonly
+   */
+  public get reloadInspectionCommand(): Command<void> {
+    return this._reloadInspectionCommand;
+  }
+
+  /**
+   * Gets the command that checks the AI connections again.
+   *
+   * @readonly
+   */
+  public get reloadProvidersCommand(): Command<void> {
+    return this._reloadProvidersCommand;
+  }
+
+  /**
+   * Gets the command that keeps the rail and the displayed step together, including keyboard navigation. It cancels a
+   * change to the folder step or while a request runs.
+   *
+   * @readonly
+   */
+  public get changeStepCommand(): Command<IStepChange> {
+    return this._changeStepCommand;
+  }
+
+  /**
+   * Gets the command that chooses a source folder through main. The renderer retains only its opaque grant.
+   *
+   * @readonly
+   */
+  public get chooseSourceRootCommand(): Command<void> {
+    return this._chooseSourceRootCommand;
+  }
+
+  /**
+   * Gets the command that adds a further folder with catalogs, which must lie inside the project.
+   *
+   * @readonly
+   */
+  public get addCatalogFolderCommand(): Command<void> {
+    return this._addCatalogFolderCommand;
+  }
+
+  /**
+   * Gets the command that opens the add-language dialog and adds the confirmed languages as targets.
+   *
+   * @readonly
+   */
+  public get addLocalesCommand(): Command<void> {
+    return this._addLocalesCommand;
+  }
+
+  /**
+   * Gets the command that makes a locale a target, by its code.
+   *
+   * @readonly
+   */
+  public get checkLocaleCommand(): Command<string> {
+    return this._checkLocaleCommand;
+  }
+
+  /**
+   * Gets the command that makes a locale no target, by its code.
+   *
+   * @readonly
+   */
+  public get uncheckLocaleCommand(): Command<string> {
+    return this._uncheckLocaleCommand;
+  }
+
+  /**
+   * Gets the command that chooses a provider.
+   *
+   * @readonly
+   */
+  public get pickProviderCommand(): Command<AiProviderId> {
+    return this._pickProviderCommand;
+  }
+
+  /**
+   * Gets the command that takes back a provider that became unchecked.
+   *
+   * @readonly
+   */
+  public get deselectProviderCommand(): Command<AiProviderId> {
+    return this._deselectProviderCommand;
+  }
+
+  /**
+   * Gets the command that takes what the user typed as a key.
+   *
+   * @readonly
+   */
+  public get typeKeyCommand(): Command<IValueChange> {
+    return this._typeKeyCommand;
+  }
+
+  /**
+   * Gets the command that goes back a step, or on the first step to the screen that chose the folder.
+   *
+   * @readonly
+   */
+  public get backCommand(): Command<void> {
+    return this._backCommand;
+  }
+
+  /**
+   * Gets the command that goes to the next step.
+   *
+   * @readonly
+   */
+  public get nextCommand(): Command<void> {
+    return this._nextCommand;
+  }
+
+  /**
+   * Gets the command that registers the project, saves the AI choice and opens the project.
+   *
+   * @readonly
+   */
+  public get finishCommand(): Command<void> {
+    return this._finishCommand;
+  }
+
+  /**
+   * Gets the command that registers the project and opens it without touching AI.
+   *
+   * @readonly
+   */
+  public get skipAiCommand(): Command<void> {
+    return this._skipAiCommand;
+  }
+
   // #endregion
 
   // #region Methods
+
+  /**
+   * Loads what the view shows when it opens.
+   *
+   * @public
+   * @override
+   */
+  public override initialize(): void {
+    super.initialize();
+    void this.load();
+  }
 
   /**
    * Loads what the view shows.
    *
    * @returns When it is loaded.
    */
-  public async load(): Promise<void> {
+  private async load(): Promise<void> {
     const [state] = await Promise.all([
       this._api.request('shell.state', {}),
       this.workspaces.reload(),
@@ -452,7 +669,7 @@ export class SetupViewPresenter {
    * @param code The locale.
    * @param isTarget Whether it is a target.
    */
-  public setLocale(code: string, isTarget: boolean): void {
+  private setLocale(code: string, isTarget: boolean): void {
     if (code === this._model().baseLocale) {
       return;
     }
@@ -477,7 +694,7 @@ export class SetupViewPresenter {
    *
    * @param codes The selected language codes.
    */
-  public addLocales(codes: readonly string[]): void {
+  private addLocales(codes: ReadonlyArray<string>): void {
     for (const code of codes) {
       if (CONTENT_LANGUAGE_CODES.some((language) => language === code)) {
         this.setLocale(code, true);
@@ -490,7 +707,7 @@ export class SetupViewPresenter {
    *
    * @returns When the chosen folder has been inspected, or the dialog was cancelled.
    */
-  public async chooseSourceRoot(): Promise<void> {
+  private async chooseSourceRoot(): Promise<void> {
     if (
       !this._folderToken ||
       this.inspection.value()?.configuration ||
@@ -524,7 +741,7 @@ export class SetupViewPresenter {
    *
    * @returns When it is done.
    */
-  public async addCatalogFolder(): Promise<void> {
+  private async addCatalogFolder(): Promise<void> {
     this._message.set(null);
 
     try {
@@ -544,7 +761,7 @@ export class SetupViewPresenter {
   /**
    * Goes to the next step.
    */
-  public next(): void {
+  private next(): void {
     if (!this.canFinish()) {
       return;
     }
@@ -553,11 +770,48 @@ export class SetupViewPresenter {
   }
 
   /**
+   * Keeps the rail and the displayed step together, including keyboard navigation.
+   *
+   * @param change The step selected by Mosaik, which this cancels for the folder or while a request runs.
+   */
+  private onExecuteChangeStepCommand(change: IStepChange): void {
+    if (change.newIndex === 0 || this._busy() || this._choosingSourceRoot()) {
+      change.cancel = true;
+      return;
+    }
+
+    this.goToStep(change.newIndex);
+  }
+
+  /**
+   * Opens the add-language dialog. Only confirmed additions become targets.
+   *
+   * @returns When the dialog has closed.
+   */
+  private async onExecuteAddLocalesCommand(): Promise<void> {
+    if (this._pickingLocales || !this.canAddLocales()) {
+      return;
+    }
+
+    this._pickingLocales = true;
+
+    try {
+      const codes = await this._localePicker.pick(this.localePickerExcludedCodes());
+
+      if (codes) {
+        this.addLocales(codes);
+      }
+    } finally {
+      this._pickingLocales = false;
+    }
+  }
+
+  /**
    * Opens a setup step from the rail. Folder selection stays on the preceding screen.
    *
    * @param index The zero-based rail index.
    */
-  public goToStep(index: number): void {
+  private goToStep(index: number): void {
     const step = STEPS[index];
 
     if (step && step.id !== 'folder' && !this._busy() && !this._choosingSourceRoot()) {
@@ -570,7 +824,7 @@ export class SetupViewPresenter {
    *
    * @returns When it is done.
    */
-  public async back(): Promise<void> {
+  private async back(): Promise<void> {
     switch (this._step()) {
       case 'ai':
         this._step.set('locales');
@@ -584,41 +838,24 @@ export class SetupViewPresenter {
   }
 
   /**
-   * Chooses a provider.
-   *
-   * @param provider The provider.
-   */
-  public pickProvider(provider: AiProviderId): void {
-    this._aiProvider.set(provider);
-  }
-
-  /**
    * Keeps keyboard deselection consistent with the connection that finishing would save.
    * A deselection emitted while another provider is selected must not clear the new choice.
    *
    * @param provider The provider that became unchecked.
    */
-  public deselectProvider(provider: AiProviderId): void {
+  private onExecuteDeselectProviderCommand(provider: AiProviderId): void {
     if (this._aiProvider() === provider) {
       this._aiProvider.set(null);
     }
   }
 
   /**
-   * Takes what the user typed as a key.
-   *
-   * @param key The key.
-   */
-  public typeKey(key: string): void {
-    this._aiKey.set(key);
-  }
-
-  /**
    * Registers the project in the user's profile and opens it.
    *
+   * @param skipAi Whether AI stays untouched.
    * @returns When it is done.
    */
-  public async finish(skipAi = false): Promise<void> {
+  private async finish(skipAi = false): Promise<void> {
     if (!this.canFinish() || !this._folderToken) {
       return;
     }

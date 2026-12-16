@@ -12,7 +12,7 @@
         variant="neutral"
         appearance="outline"
         icon="add"
-        (click)="presenter.addProject()"
+        [presenterCommand]="{ click: presenter.addProjectCommand }"
       />
     </div>
 
@@ -26,7 +26,7 @@
       <wortlaut-failure-state
         header="The projects could not be read"
         [message]="presenter.list.error()"
-        (retry)="presenter.list.reload()"
+        [presenterCommand]="{ retry: presenter.reloadCommand }"
       />
     } @else if (presenter.list.value(); as list) {
       <div class="page-content projects-content">
@@ -40,7 +40,10 @@
                     <mosaik-segment-item
                       [label]="command.label"
                       [isChecked]="command.isChecked"
-                      (click)="presenter.pickCommand(command.id)"
+                      [presenterCommand]="{ click: presenter.pickCommandCommand }"
+                      [presenterCommandParameter]="command.id"
+                      [presenterCommandPreventDefault]="false"
+                      [presenterCommandStopPropagation]="false"
                     />
                   }
                 </mosaik-segment>
@@ -51,7 +54,7 @@
                   icon="play"
                   [label]="presenter.runLabel()"
                   [disabled]="!presenter.canRun()"
-                  (click)="presenter.runAll()"
+                  [presenterCommand]="{ click: presenter.runAllCommand }"
                 />
               </div>
             </div>
@@ -74,7 +77,7 @@
                       variant="neutral"
                       appearance="outline"
                       size="small"
-                      (click)="presenter.cancelAll()"
+                      [presenterCommand]="{ click: presenter.cancelAllCommand }"
                     />
                   }
                 </div>
@@ -102,8 +105,9 @@
                                 appearance="plain"
                                 size="small"
                                 [label]="row.projectName"
-                                [attr.test-id]="'batch-open-project-' + row.projectId"
-                                (click)="presenter.open(row.projectId)"
+                                [attr.test-id]="`batch-open-project-${row.projectId}`"
+                                [presenterCommand]="{ click: presenter.openCommand }"
+                                [presenterCommandParameter]="row.projectId"
                             /></mosaik-table-body-cell>
                             <mosaik-table-body-cell
                               ><mosaik-badge
@@ -140,7 +144,7 @@
                     appearance="plain"
                     size="small"
                     test-id="projects-more-batch-results"
-                    (click)="presenter.showMoreBatchRows()"
+                    [presenterCommand]="{ click: presenter.showMoreBatchRowsCommand }"
                   />
                 }
               }
@@ -166,12 +170,18 @@
                   <mosaik-segment-item
                     label="All"
                     [isChecked]="presenter.filter() === 'all'"
-                    (click)="presenter.pickFilter('all')"
+                    [presenterCommand]="{ click: presenter.pickFilterCommand }"
+                    [presenterCommandParameter]="'all'"
+                    [presenterCommandPreventDefault]="false"
+                    [presenterCommandStopPropagation]="false"
                   />
                   <mosaik-segment-item
                     label="Needs attention"
                     [isChecked]="presenter.filter() === 'attention'"
-                    (click)="presenter.pickFilter('attention')"
+                    [presenterCommand]="{ click: presenter.pickFilterCommand }"
+                    [presenterCommandParameter]="'attention'"
+                    [presenterCommandPreventDefault]="false"
+                    [presenterCommandStopPropagation]="false"
                   />
                 </mosaik-segment>
               </div>
@@ -195,21 +205,23 @@
                       </mosaik-table-header>
                       <mosaik-table-body>
                         @for (row of presenter.visibleRows(); track row.id) {
+                          @let badge = row.state | projectStateBadge;
                           <mosaik-table-body-row>
                             <mosaik-table-body-cell
                               ><mosaik-button
                                 appearance="plain"
                                 size="small"
                                 [label]="row.name"
-                                [attr.test-id]="'open-project-' + row.id"
-                                (click)="presenter.open(row.id)"
+                                [attr.test-id]="`open-project-${row.id}`"
+                                [presenterCommand]="{ click: presenter.openCommand }"
+                                [presenterCommandParameter]="row.id"
                             /></mosaik-table-body-cell>
                             <mosaik-table-body-cell
                               ><code class="small muted">{{
                                 row.folder
                               }}</code></mosaik-table-body-cell
                             >
-                            <mosaik-table-body-cell [text]="presenter.keysOf(row)" />
+                            <mosaik-table-body-cell [text]="row | projectKeys" />
                             <mosaik-table-body-cell>
                               <div class="locale-list">
                                 @for (locale of row.locales; track locale) {
@@ -220,8 +232,8 @@
                             <mosaik-table-body-cell
                               ><mosaik-badge
                                 appearance="soft"
-                                [label]="presenter.stateOf(row).label"
-                                [variant]="presenter.stateOf(row).variant"
+                                [label]="badge.label"
+                                [variant]="badge.variant"
                             /></mosaik-table-body-cell>
                           </mosaik-table-body-row>
                         }
@@ -254,7 +266,7 @@
                     appearance="plain"
                     size="small"
                     test-id="projects-more-items"
-                    (click)="presenter.showMoreRows()"
+                    [presenterCommand]="{ click: presenter.showMoreRowsCommand }"
                   />
                 }
               </div>

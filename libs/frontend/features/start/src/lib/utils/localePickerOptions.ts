@@ -1,7 +1,7 @@
 // #region Imports
 
 import { CONTENT_LANGUAGE_CODES, localeName } from '@pixel-brewery/wortlaut-frontend-core';
-import type { ILocaleOption } from './ILocaleOption';
+import type { ILocaleOption } from '../contracts/ILocaleOption';
 
 // #endregion
 

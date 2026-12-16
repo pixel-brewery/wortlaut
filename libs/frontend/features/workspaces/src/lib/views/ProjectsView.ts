@@ -1,6 +1,6 @@
 // #region Imports
 
-import { ChangeDetectionStrategy, Component, inject, type OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { FormFieldDirective } from '@pixel-brewery/mosaik-elements-angular/runtime';
 import { AnchorComponent } from '@pixel-brewery/mosaik-elements-angular/components/anchor';
 import { BadgeComponent } from '@pixel-brewery/mosaik-elements-angular/components/badge';
@@ -26,6 +26,7 @@ import {
   TableHeaderRowComponent,
 } from '@pixel-brewery/mosaik-elements-angular/components/table';
 import { ProgressBarComponent } from '@pixel-brewery/mosaik-elements-angular/components/progress-bar';
+import { CommandDirective, provideViewPresenter, View } from '@pixel-brewery/presenter-angular';
 import {
   CodexFileAccessNoticeComponent,
   DryRunNoticeComponent,
@@ -33,6 +34,8 @@ import {
   LoadingStateComponent,
   LocaleLabelComponent,
 } from '@pixel-brewery/wortlaut-frontend-ui';
+import { ProjectKeysPipe } from '../pipes/ProjectKeysPipe';
+import { ProjectStateBadgePipe } from '../pipes/ProjectStateBadgePipe';
 import { ProjectsViewPresenter } from '../view-presenters/ProjectsViewPresenter';
 
 // #endregion
@@ -50,6 +53,7 @@ import { ProjectsViewPresenter } from '../view-presenters/ProjectsViewPresenter'
     CardComponent,
     CardHeaderComponent,
     CodexFileAccessNoticeComponent,
+    CommandDirective,
     EmptyStateComponent,
     FailureStateComponent,
     DryRunNoticeComponent,
@@ -58,6 +62,8 @@ import { ProjectsViewPresenter } from '../view-presenters/ProjectsViewPresenter'
     LoadingStateComponent,
     LocaleLabelComponent,
     MessageComponent,
+    ProjectKeysPipe,
+    ProjectStateBadgePipe,
     SearchBoxComponent,
     SegmentComponent,
     SegmentItemComponent,
@@ -69,33 +75,9 @@ import { ProjectsViewPresenter } from '../view-presenters/ProjectsViewPresenter'
     TableHeaderComponent,
     TableHeaderRowComponent,
   ],
-  providers: [ProjectsViewPresenter],
+  providers: [provideViewPresenter(ProjectsViewPresenter)],
   templateUrl: './ProjectsView.html',
   styleUrl: './ProjectsView.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ProjectsView implements OnInit {
-  // #region Properties
-
-  /**
-   * Gets the presenter.
-   *
-   * @readonly
-   */
-  protected readonly presenter = inject(ProjectsViewPresenter);
-
-  // #endregion
-
-  // #region Methods
-
-  /**
-   * @public
-   * @override
-   */
-  public ngOnInit(): void {
-    void this.presenter.list.reload();
-    void this.presenter.loadBatch();
-  }
-
-  // #endregion
-}
+export class ProjectsView extends View<ProjectsViewPresenter> {}

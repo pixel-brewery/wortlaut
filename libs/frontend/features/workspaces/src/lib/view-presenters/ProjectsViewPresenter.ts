@@ -3,6 +3,7 @@
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { form } from '@angular/forms/signals';
 import { Router } from '@angular/router';
+import { type Command, command, ViewPresenter } from '@pixel-brewery/presenter-angular';
 import type {
   ProjectList,
   ProjectRow,
@@ -64,6 +65,16 @@ export function projectStateBadge(state: ProjectState): {
 }
 
 /**
+ * Writes the keys of a project row.
+ *
+ * @param row The row.
+ * @returns The count, or a dash for a project that could not be read.
+ */
+export function projectKeys(row: Pick<ProjectRow, 'keys'>): string {
+  return row.keys === null ? '–' : formatCount(row.keys);
+}
+
+/**
  * Writes the state of a project of Run on all projects.
  *
  * @param row The project.
@@ -91,7 +102,7 @@ export function batchBadge(row: Pick<RunBatchRow, 'state'>): {
  * Owns the Projects view. It closes the open project, since this view belongs to the workspace.
  */
 @Injectable()
-export class ProjectsViewPresenter {
+export class ProjectsViewPresenter extends ViewPresenter {
   // #region Fields
 
   private readonly _api = inject(DesktopApi);
@@ -106,6 +117,19 @@ export class ProjectsViewPresenter {
   private readonly _rowLimit = signal(PAGE_SIZE);
   private readonly _batchLimit = signal(PAGE_SIZE);
   private _seenFinished = 0;
+  private readonly _reloadCommand = command<void>(() => void this.list.reload());
+  private readonly _showMoreRowsCommand = command<void>(() =>
+    this._rowLimit.update((limit) => limit + PAGE_SIZE),
+  );
+  private readonly _showMoreBatchRowsCommand = command<void>(() =>
+    this._batchLimit.update((limit) => limit + PAGE_SIZE),
+  );
+  private readonly _runAllCommand = command<void>(() => void this.runAll());
+  private readonly _cancelAllCommand = command<void>(() => void this.onExecuteCancelAllCommand());
+  private readonly _pickCommandCommand = command<RunAllCommand>((id) => this._command.set(id));
+  private readonly _pickFilterCommand = command<ProjectFilter>((value) => this._filter.set(value));
+  private readonly _openCommand = command<string>((id) => void this.onExecuteOpenCommand(id));
+  private readonly _addProjectCommand = command<void>(() => void this.onExecuteAddProjectCommand());
 
   // #endregion
 
@@ -115,6 +139,7 @@ export class ProjectsViewPresenter {
    * Constructs a new instance of the `ProjectsViewPresenter` class.
    */
   public constructor() {
+    super();
     bindShortcuts({ run: () => this.runAll() });
 
     effect(() => {
@@ -374,42 +399,102 @@ export class ProjectsViewPresenter {
    */
   public readonly message = this._message.asReadonly();
 
+  /**
+   * Gets the command that reads the projects again.
+   *
+   * @readonly
+   */
+  public get reloadCommand(): Command<void> {
+    return this._reloadCommand;
+  }
+
+  /**
+   * Gets the command that shows the next portion of matching projects without narrowing Run on all projects.
+   *
+   * @readonly
+   */
+  public get showMoreRowsCommand(): Command<void> {
+    return this._showMoreRowsCommand;
+  }
+
+  /**
+   * Gets the command that shows the next portion of batch results.
+   *
+   * @readonly
+   */
+  public get showMoreBatchRowsCommand(): Command<void> {
+    return this._showMoreBatchRowsCommand;
+  }
+
+  /**
+   * Gets the command that runs the picked command on every project of the workspace, with one run per project.
+   *
+   * @readonly
+   */
+  public get runAllCommand(): Command<void> {
+    return this._runAllCommand;
+  }
+
+  /**
+   * Gets the command that stops Run on all projects: what works stops at its next point, and what waits never starts.
+   *
+   * @readonly
+   */
+  public get cancelAllCommand(): Command<void> {
+    return this._cancelAllCommand;
+  }
+
+  /**
+   * Gets the command that picks the command to run on all projects.
+   *
+   * @readonly
+   */
+  public get pickCommandCommand(): Command<RunAllCommand> {
+    return this._pickCommandCommand;
+  }
+
+  /**
+   * Gets the command that picks which rows the table shows.
+   *
+   * @readonly
+   */
+  public get pickFilterCommand(): Command<ProjectFilter> {
+    return this._pickFilterCommand;
+  }
+
+  /**
+   * Gets the command that opens a project by its id.
+   *
+   * @readonly
+   */
+  public get openCommand(): Command<string> {
+    return this._openCommand;
+  }
+
+  /**
+   * Gets the command that opens the native dialog and goes on to Project setup for this workspace. A cancelled dialog
+   * stays here.
+   *
+   * @readonly
+   */
+  public get addProjectCommand(): Command<void> {
+    return this._addProjectCommand;
+  }
+
   // #endregion
 
   // #region Methods
 
   /**
-   * Shows the next portion of matching projects without narrowing Run on all projects.
-   */
-  public showMoreRows(): void {
-    this._rowLimit.update((limit) => limit + PAGE_SIZE);
-  }
-
-  /**
-   * Shows the next portion of batch results.
-   */
-  public showMoreBatchRows(): void {
-    this._batchLimit.update((limit) => limit + PAGE_SIZE);
-  }
-
-  /**
-   * Writes the keys of a row.
+   * Reads the projects and the last Run on all projects when the view opens.
    *
-   * @param row The row.
-   * @returns The count, or a dash for a project that could not be read.
+   * @public
+   * @override
    */
-  public keysOf(row: ProjectRow): string {
-    return row.keys === null ? '–' : formatCount(row.keys);
-  }
-
-  /**
-   * Writes the state badge of a row.
-   *
-   * @param row The row.
-   * @returns The badge.
-   */
-  public stateOf(row: ProjectRow): ReturnType<typeof projectStateBadge> {
-    return projectStateBadge(row.state);
+  public override initialize(): void {
+    super.initialize();
+    void this.list.reload();
+    void this.loadBatch();
   }
 
   /**
@@ -417,7 +502,7 @@ export class ProjectsViewPresenter {
    *
    * @returns When all of them started.
    */
-  public async runAll(): Promise<void> {
+  private async runAll(): Promise<void> {
     const list = this.list.value();
 
     if (!list || !this.canRun()) {
@@ -447,7 +532,7 @@ export class ProjectsViewPresenter {
    *
    * @returns When main knows.
    */
-  public async cancelAll(): Promise<void> {
+  private async onExecuteCancelAllCommand(): Promise<void> {
     const batch = this._batch();
 
     if (batch) {
@@ -460,7 +545,7 @@ export class ProjectsViewPresenter {
    *
    * @returns When it is read.
    */
-  public async loadBatch(): Promise<void> {
+  private async loadBatch(): Promise<void> {
     const workspaceId = this._shell.workspace()?.id;
 
     if (workspaceId) {
@@ -469,30 +554,12 @@ export class ProjectsViewPresenter {
   }
 
   /**
-   * Picks the command to run on all projects.
-   *
-   * @param id The command.
-   */
-  public pickCommand(id: RunAllCommand): void {
-    this._command.set(id);
-  }
-
-  /**
-   * Picks which rows the table shows.
-   *
-   * @param value The filter.
-   */
-  public pickFilter(value: ProjectFilter): void {
-    this._filter.set(value);
-  }
-
-  /**
    * Opens a project.
    *
    * @param id The project.
    * @returns When it is done.
    */
-  public async open(id: string): Promise<void> {
+  private async onExecuteOpenCommand(id: string): Promise<void> {
     await this._shell.setProject(id);
     await this._router.navigate(['/overview']);
   }
@@ -502,7 +569,7 @@ export class ProjectsViewPresenter {
    *
    * @returns When it is done.
    */
-  public async addProject(): Promise<void> {
+  private async onExecuteAddProjectCommand(): Promise<void> {
     this._message.set(null);
 
     try {

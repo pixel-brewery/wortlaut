@@ -1,6 +1,6 @@
 // #region Imports
 
-import { ChangeDetectionStrategy, Component, inject, type OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { FormFieldDirective } from '@pixel-brewery/mosaik-elements-angular/runtime';
 import { ButtonComponent } from '@pixel-brewery/mosaik-elements-angular/components/button';
 import {
@@ -35,14 +35,15 @@ import {
   TableHeaderRowComponent,
 } from '@pixel-brewery/mosaik-elements-angular/components/table';
 import { TextBoxComponent } from '@pixel-brewery/mosaik-elements-angular/components/text-box';
-import type { AiProviderId } from '@pixel-brewery/wortlaut-contracts';
-import { formatName } from '@pixel-brewery/wortlaut-frontend-core';
+import { CommandDirective, provideViewPresenter, View } from '@pixel-brewery/presenter-angular';
 import {
   FailureStateComponent,
   LoadingStateComponent,
   LocaleFlagPipe,
+  ValueCommandDirective,
 } from '@pixel-brewery/wortlaut-frontend-ui';
-import { LocalePickerComponent } from '../components/locale-picker/LocalePickerComponent';
+import { CatalogFormatPipe } from '../pipes/CatalogFormatPipe';
+import { ProviderIconPipe } from '../pipes/ProviderIconPipe';
 import { SetupViewPresenter } from '../view-presenters/SetupViewPresenter';
 
 // #endregion
@@ -56,20 +57,22 @@ import { SetupViewPresenter } from '../view-presenters/SetupViewPresenter';
   imports: [
     ButtonComponent,
     CardComponent,
+    CatalogFormatPipe,
     CardHeaderComponent,
     ChipComponent,
     ChoiceComponent,
     ChoiceGroupComponent,
+    CommandDirective,
     EmptyStateComponent,
     FailureStateComponent,
     FileBoxComponent,
     FormFieldDirective,
     IconComponent,
-    LocalePickerComponent,
     LocaleFlagPipe,
     LoadingStateComponent,
     MessageComponent,
     PasswordBoxComponent,
+    ProviderIconPipe,
     SelectComponent,
     SelectItemComponent,
     StepperComponent,
@@ -82,77 +85,11 @@ import { SetupViewPresenter } from '../view-presenters/SetupViewPresenter';
     TableHeaderComponent,
     TableHeaderRowComponent,
     TextBoxComponent,
+    ValueCommandDirective,
   ],
-  providers: [SetupViewPresenter],
+  providers: [provideViewPresenter(SetupViewPresenter)],
   templateUrl: './SetupView.html',
   styleUrl: './SetupView.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class SetupView implements OnInit {
-  // #region Properties
-
-  /**
-   * Gets the presenter.
-   *
-   * @readonly
-   */
-  protected readonly presenter = inject(SetupViewPresenter);
-
-  /**
-   * Writes the name of a catalog format.
-   *
-   * @readonly
-   */
-  protected readonly formatName = formatName;
-
-  /**
-   * Gets the registered Mosaik brand icons for the provider choices.
-   *
-   * @readonly
-   */
-  protected readonly providerIcons: Readonly<Record<AiProviderId, string>> = {
-    'claude-code': 'aiClaude',
-    codex: 'aiCodex',
-    opencode: 'aiOpenCode',
-    openai: 'aiOpenAI',
-    google: 'aiGemini',
-  };
-
-  // #endregion
-
-  // #region Methods
-
-  /**
-   * @public
-   * @override
-   */
-  public ngOnInit(): void {
-    void this.presenter.load();
-  }
-
-  /**
-   * Passes on what the user typed as a key.
-   *
-   * @param event The value of the password box.
-   */
-  protected onKey(event: unknown): void {
-    // The password box hands over its value as the event.
-    this.presenter.typeKey(String(event));
-  }
-
-  /**
-   * Keeps the rail and the displayed step together, including keyboard navigation.
-   *
-   * @param event The step selected by Mosaik.
-   */
-  protected onStepChanged(event: { newIndex: number; cancel?: boolean }): void {
-    if (event.newIndex === 0 || this.presenter.busy() || this.presenter.choosingSourceRoot()) {
-      event.cancel = true;
-      return;
-    }
-
-    this.presenter.goToStep(event.newIndex);
-  }
-
-  // #endregion
-}
+export class SetupView extends View<SetupViewPresenter> {}

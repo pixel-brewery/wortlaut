@@ -26,7 +26,7 @@
               label="Choose folder"
               variant="primary"
               appearance="solid"
-              (click)="presenter.chooseFolder()"
+              [presenterCommand]="{ click: presenter.chooseFolderCommand }"
             />
           </div>
         </mosaik-drop-zone>
@@ -56,12 +56,17 @@
             <div slot="content" class="card-body">
               <mosaik-list>
                 @for (workspace of presenter.recent.value(); track workspace.id) {
-                  <mosaik-list-item (click)="presenter.open(workspace.id)">
+                  <mosaik-list-item
+                    [presenterCommand]="{ click: presenter.openCommand }"
+                    [presenterCommandParameter]="workspace.id"
+                    [presenterCommandPreventDefault]="false"
+                    [presenterCommandStopPropagation]="false"
+                  >
                     <div class="recent-row">
                       <wortlaut-workspace-tile [code]="workspace.code" [color]="workspace.color" />
                       <span class="recent-text">
                         <span class="recent-name">{{ workspace.name }}</span>
-                        <span class="note">{{ presenter.detailOf(workspace) }}</span>
+                        <span class="note">{{ workspace | recentWorkspaceDetail }}</span>
                       </span>
                       <mosaik-icon icon="chevronRight" size="small" />
                     </div>
@@ -75,7 +80,7 @@
     </div>
 
     <section class="features" aria-label="What Wortlaut does">
-      @for (feature of features; track feature.title) {
+      @for (feature of presenter.features; track feature.title) {
         <div class="feature">
           <mosaik-icon size="small" [icon]="feature.icon" />
           <div class="feature-title">{{ feature.title }}</div>

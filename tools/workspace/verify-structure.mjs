@@ -53,6 +53,7 @@ const featureFolders = new Set([
   'provider',
   'routing',
   'services',
+  'utils',
   'view-presenters',
   'views',
 ]);

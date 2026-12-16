@@ -3,6 +3,7 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { form, maxLength, required } from '@angular/forms/signals';
 import { Router } from '@angular/router';
+import { type Command, command, ViewPresenter } from '@pixel-brewery/presenter-angular';
 import type {
   FolderSelection,
   WorkspaceCard,
@@ -20,21 +21,109 @@ import {
   workspaceCodeOf,
   workspaceColorValue,
 } from '@pixel-brewery/wortlaut-frontend-core';
+import type { IValueChange } from '@pixel-brewery/wortlaut-frontend-ui';
+import {
+  type WorkspaceRemovalAnswer,
+  WorkspaceRemovalConfirmation,
+} from '../services/WorkspaceRemovalConfirmation';
 
 // #endregion
 
 const PAGE_SIZE = 50;
 
 /**
+ * Writes the facts of a card, from the last known state.
+ *
+ * @param workspace The workspace.
+ * @returns The facts.
+ */
+export function workspaceFacts(workspace: WorkspaceCard): Array<IWorkspaceFact> {
+  return [
+    {
+      label: 'Projects',
+      value: workspace.nxTarget
+        ? `${formatCount(workspace.projectCount)} from Nx`
+        : formatCount(workspace.projectCount),
+    },
+    { label: 'Keys', value: formatCount(workspace.keyCount) },
+    {
+      label: 'Locales',
+      value: workspace.locales.length > 0 ? workspace.locales.join(', ') : 'None yet',
+    },
+    { label: 'AI', value: workspace.provider ?? 'Not set up' },
+  ];
+}
+
+/**
+ * Writes the tags of a card, from the last known state.
+ *
+ * @param workspace The workspace.
+ * @returns The tags.
+ */
+export function workspaceTags(workspace: WorkspaceCard): Array<IWorkspaceTag> {
+  const tags: Array<IWorkspaceTag> = [{ label: 'This computer', variant: 'neutral' }];
+
+  if (workspace.nxTarget) {
+    tags.push({ label: `Nx target ${workspace.nxTarget}`, variant: 'info' });
+  }
+
+  if (workspace.folderMissing) {
+    tags.push({ label: 'The folder is gone', variant: 'danger' });
+  }
+
+  if (workspace.failingProjects > 0) {
+    tags.push({
+      label: `${countOf(workspace.failingProjects, 'project')} with open problems`,
+      variant: 'warning',
+    });
+  }
+
+  return tags;
+}
+
+/**
+ * Reads the color of ColorBox's completed text edit or picker selection: its installed raw change value or the
+ * documented color-change detail.
+ *
+ * @param value What ColorBox reported.
+ * @returns The color, or `undefined` for anything else.
+ */
+export function customColorOf(value: unknown): string | undefined {
+  if (typeof value === 'string') {
+    return value;
+  }
+
+  return value !== null &&
+    typeof value === 'object' &&
+    'color' in value &&
+    typeof value.color === 'string'
+    ? value.color
+    : undefined;
+}
+
+/**
+ * Asks the view to give focus back after a removal confirmation closed.
+ */
+export interface IRemovalFocusRequest {
+  /**
+   * Gets the workspace whose hold-to-remove control started the confirmation.
+   *
+   * @readonly
+   */
+  readonly workspaceId: string;
+}
+
+/**
  * Owns the list of workspaces and the form for a new one. Creating one writes only to the user's profile.
  */
 @Injectable()
-export class WorkspacesViewPresenter {
+export class WorkspacesViewPresenter extends ViewPresenter {
   // #region Fields
 
   private readonly _api = inject(DesktopApi);
   private readonly _router = inject(Router);
   private readonly _session = inject(ShellSession);
+  private readonly _confirmation = inject(WorkspaceRemovalConfirmation);
   private readonly _model = signal({ name: '' });
   private readonly _color = signal<WorkspaceColor>('violet');
   private readonly _folder = signal<FolderSelection | null>(null);
@@ -45,6 +134,26 @@ export class WorkspacesViewPresenter {
     null,
   );
   private readonly _removingId = signal<string | null>(null);
+  private readonly _focusRequest = signal<IRemovalFocusRequest | null>(null);
+  private readonly _reloadCommand = command<void>(() => void this.workspaces.reload());
+  private readonly _showMoreCommand = command<void>(() =>
+    this._limit.update((limit) => limit + PAGE_SIZE),
+  );
+  private readonly _pickColorCommand = command<WorkspaceColor>((id) => this._color.set(id));
+  private readonly _pickCustomColorCommand = command<IValueChange>(({ value }) =>
+    this.pickCustomColor(customColorOf(value)),
+  );
+  private readonly _requestRemovalCommand = command<string>(
+    (id) => void this.onExecuteRequestRemovalCommand(id),
+  );
+  private readonly _chooseFolderCommand = command<void>(
+    () => void this.onExecuteChooseFolderCommand(),
+  );
+  private readonly _createCommand = command<void>(() => void this.onExecuteCreateCommand());
+  private readonly _openCommand = command<string>((id) => void this.onExecuteOpenCommand(id));
+  private readonly _openSettingsCommand = command<string>(
+    (id) => void this.onExecuteOpenSettingsCommand(id),
+  );
 
   // #endregion
 
@@ -103,6 +212,9 @@ export class WorkspacesViewPresenter {
   /** The current preset or custom color used to initialize the native Mosaik editor. */
   public readonly colorValue = computed(() => workspaceColorValue(this._color()));
 
+  /** The hold-to-remove control that gets focus back once a removal confirmation closed. */
+  public readonly focusRequest = this._focusRequest.asReadonly();
+
   /** The exact workspace awaiting the second, explicit removal confirmation. */
   public readonly removalTarget = this._removalTarget.asReadonly();
 
@@ -143,74 +255,101 @@ export class WorkspacesViewPresenter {
    */
   public readonly message = this._message.asReadonly();
 
+  /**
+   * Gets the command that reads the workspaces again.
+   *
+   * @readonly
+   */
+  public get reloadCommand(): Command<void> {
+    return this._reloadCommand;
+  }
+
+  /**
+   * Gets the command that shows the next portion of workspace cards.
+   *
+   * @readonly
+   */
+  public get showMoreCommand(): Command<void> {
+    return this._showMoreCommand;
+  }
+
+  /**
+   * Gets the command that picks a preset color.
+   *
+   * @readonly
+   */
+  public get pickColorCommand(): Command<WorkspaceColor> {
+    return this._pickColorCommand;
+  }
+
+  /**
+   * Gets the command that commits ColorBox's completed text edit or picker selection without feeding partial text back
+   * into the input.
+   *
+   * @readonly
+   */
+  public get pickCustomColorCommand(): Command<IValueChange> {
+    return this._pickCustomColorCommand;
+  }
+
+  /**
+   * Gets the command that asks for the second confirmation once the press-and-hold control of a workspace completes.
+   *
+   * @readonly
+   */
+  public get requestRemovalCommand(): Command<string> {
+    return this._requestRemovalCommand;
+  }
+
+  /**
+   * Gets the command that opens the native dialog for the repository. A cancelled dialog keeps what was chosen before.
+   *
+   * @readonly
+   */
+  public get chooseFolderCommand(): Command<void> {
+    return this._chooseFolderCommand;
+  }
+
+  /**
+   * Gets the command that creates the workspace.
+   *
+   * @readonly
+   */
+  public get createCommand(): Command<void> {
+    return this._createCommand;
+  }
+
+  /**
+   * Gets the command that opens a workspace by its id.
+   *
+   * @readonly
+   */
+  public get openCommand(): Command<string> {
+    return this._openCommand;
+  }
+
+  /**
+   * Gets the command that opens the settings of a workspace by its id.
+   *
+   * @readonly
+   */
+  public get openSettingsCommand(): Command<string> {
+    return this._openSettingsCommand;
+  }
+
   // #endregion
 
   // #region Methods
 
   /**
-   * Shows the next portion of workspace cards.
-   */
-  public showMore(): void {
-    this._limit.update((limit) => limit + PAGE_SIZE);
-  }
-
-  /**
-   * Writes the facts of a card, from the last known state.
+   * Reads the workspaces when the view opens.
    *
-   * @param workspace The workspace.
-   * @returns The facts.
+   * @public
+   * @override
    */
-  public factsOf(workspace: WorkspaceCard): Array<IWorkspaceFact> {
-    return [
-      {
-        label: 'Projects',
-        value: workspace.nxTarget
-          ? `${formatCount(workspace.projectCount)} from Nx`
-          : formatCount(workspace.projectCount),
-      },
-      { label: 'Keys', value: formatCount(workspace.keyCount) },
-      {
-        label: 'Locales',
-        value: workspace.locales.length > 0 ? workspace.locales.join(', ') : 'None yet',
-      },
-      { label: 'AI', value: workspace.provider ?? 'Not set up' },
-    ];
-  }
-
-  /**
-   * Writes the tags of a card, from the last known state.
-   *
-   * @param workspace The workspace.
-   * @returns The tags.
-   */
-  public tagsOf(workspace: WorkspaceCard): Array<IWorkspaceTag> {
-    const tags: Array<IWorkspaceTag> = [{ label: 'This computer', variant: 'neutral' }];
-
-    if (workspace.nxTarget) {
-      tags.push({ label: `Nx target ${workspace.nxTarget}`, variant: 'info' });
-    }
-
-    if (workspace.folderMissing) {
-      tags.push({ label: 'The folder is gone', variant: 'danger' });
-    }
-
-    if (workspace.failingProjects > 0) {
-      tags.push({
-        label: `${countOf(workspace.failingProjects, 'project')} with open problems`,
-        variant: 'warning',
-      });
-    }
-
-    return tags;
-  }
-
-  /**
-   * Picks a color.
-   *
-   * @param id The color.
-   */
-  public pickColor(id: WorkspaceColor): void {
-    this._color.set(id);
+  public override initialize(): void {
+    super.initialize();
+    void this.workspaces.reload();
   }
 
   /**
@@ -218,7 +357,7 @@ export class WorkspacesViewPresenter {
    *
    * @param value The editor output.
    */
-  public pickCustomColor(value: unknown): void {
+  private pickCustomColor(value: unknown): void {
     const color = customWorkspaceColor(value);
 
     if (color) {
@@ -227,35 +366,48 @@ export class WorkspacesViewPresenter {
   }
 
   /**
-   * Opens the second confirmation only after the view's press-and-hold control completes.
+   * Opens the second confirmation only after the view's press-and-hold control completes, and gives focus back to
+   * that control, or to the next safe one, once the confirmation closed and its result was applied.
    *
    * @param id The workspace selected by that control.
+   * @returns When the confirmation closed and its result was applied.
    */
-  public requestRemoval(id: string): void {
+  private async onExecuteRequestRemovalCommand(id: string): Promise<void> {
     if (this._busy() || this._removingId() !== null || this._removalTarget() !== null) {
       return;
     }
 
     const workspace = this.workspaces.value()?.find((item) => item.id === id);
 
-    if (workspace) {
-      this._message.set(null);
-      this._removalTarget.set({ id: workspace.id, name: workspace.name });
+    if (!workspace) {
+      return;
     }
+
+    this._message.set(null);
+    this._removalTarget.set({ id: workspace.id, name: workspace.name });
+
+    const answer = await this._confirmation.confirm(workspace.name);
+
+    if (!this._removalTarget()) {
+      return;
+    }
+
+    await this.resolveRemoval(answer);
+    this._focusRequest.set({ workspaceId: workspace.id });
   }
 
   /** Dismissing the message box never removes a workspace. */
-  public cancelRemoval(): void {
+  private cancelRemoval(): void {
     this._removalTarget.set(null);
   }
 
   /**
    * Removes the captured profile entry only for MessageBox's explicit positive result.
    *
-   * @param result The documented MessageBox action result.
+   * @param result The answer of the confirmation.
    * @returns When removal and the visible profile projection finish.
    */
-  public async resolveRemoval(result: string): Promise<void> {
+  private async resolveRemoval(result: WorkspaceRemovalAnswer): Promise<void> {
     const target = this._removalTarget();
 
     if (result !== 'ok') {
@@ -287,7 +439,7 @@ export class WorkspacesViewPresenter {
    *
    * @returns When it is done.
    */
-  public async chooseFolder(): Promise<void> {
+  private async onExecuteChooseFolderCommand(): Promise<void> {
     this._message.set(null);
 
     try {
@@ -306,7 +458,7 @@ export class WorkspacesViewPresenter {
    *
    * @returns When it is done.
    */
-  public async create(): Promise<void> {
+  private async onExecuteCreateCommand(): Promise<void> {
     const folder = this._folder();
 
     if (!folder || !this.canCreate()) {
@@ -344,7 +496,7 @@ export class WorkspacesViewPresenter {
    * @param id The workspace.
    * @returns When it is done.
    */
-  public async open(id: string): Promise<void> {
+  private async onExecuteOpenCommand(id: string): Promise<void> {
     this._message.set(null);
 
     try {
@@ -362,7 +514,7 @@ export class WorkspacesViewPresenter {
    * @param id The workspace.
    * @returns When it is done.
    */
-  public async openSettings(id: string): Promise<void> {
+  private async onExecuteOpenSettingsCommand(id: string): Promise<void> {
     this._message.set(null);
 
     try {
