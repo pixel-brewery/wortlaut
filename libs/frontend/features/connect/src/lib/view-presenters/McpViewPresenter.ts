@@ -14,6 +14,7 @@ import {
   formatInstant,
   RunCenter,
 } from '@pixel-brewery/wortlaut-frontend-core';
+import { type Command, command, ViewPresenter } from '@pixel-brewery/presenter-angular';
 
 // #endregion
 
@@ -65,7 +66,7 @@ const LEVELS: ReadonlyArray<{
  * process, so this view runs nothing: it sets the level and reads what the server left behind.
  */
 @Injectable()
-export class McpViewPresenter {
+export class McpViewPresenter extends ViewPresenter {
   // #region Fields
 
   private readonly _api = inject(DesktopApi);
@@ -74,6 +75,15 @@ export class McpViewPresenter {
   private readonly _copied = signal<string | null>(null);
   private readonly _message = signal<string | null>(null);
   private readonly _now = signal(new Date());
+  private readonly _reloadStatusCommand = command<void>(() => void this.status.reload());
+  private readonly _reloadClientsCommand = command<void>(() => void this.clients.reload());
+  private readonly _reloadToolsCommand = command<void>(() => void this.tools.reload());
+  private readonly _reloadActivityCommand = command<void>(() => void this.activity.reload());
+  private readonly _setLevelCommand = command<McpLevel>(
+    (level) => void this.onExecuteSetLevelCommand(level),
+  );
+  private readonly _pickClientCommand = command<McpClient['id']>((id) => this._clientId.set(id));
+  private readonly _copyCommand = command<string>((code) => void this.onExecuteCopyCommand(code));
   private _seenFinished = 0;
 
   // #endregion
@@ -84,6 +94,8 @@ export class McpViewPresenter {
    * Constructs a new instance of the `McpViewPresenter` class.
    */
   public constructor() {
+    super();
+
     // A tool call of another process joins Recent activity as it happens, and proves that a client is connected.
     effect(() => {
       const finished = this._center.finished();
@@ -233,16 +245,90 @@ export class McpViewPresenter {
     })),
   );
 
+  /**
+   * Gets the command that checks the server again.
+   *
+   * @readonly
+   */
+  public get reloadStatusCommand(): Command<void> {
+    return this._reloadStatusCommand;
+  }
+
+  /**
+   * Gets the command that reads the steps of the assistants again.
+   *
+   * @readonly
+   */
+  public get reloadClientsCommand(): Command<void> {
+    return this._reloadClientsCommand;
+  }
+
+  /**
+   * Gets the command that reads the tools again.
+   *
+   * @readonly
+   */
+  public get reloadToolsCommand(): Command<void> {
+    return this._reloadToolsCommand;
+  }
+
+  /**
+   * Gets the command that reads what assistants did again.
+   *
+   * @readonly
+   */
+  public get reloadActivityCommand(): Command<void> {
+    return this._reloadActivityCommand;
+  }
+
+  /**
+   * Gets the command that sets what assistants may do. It holds for the next call of a server that is already running.
+   *
+   * @readonly
+   */
+  public get setLevelCommand(): Command<McpLevel> {
+    return this._setLevelCommand;
+  }
+
+  /**
+   * Gets the command that opens the steps of an assistant.
+   *
+   * @readonly
+   */
+  public get pickClientCommand(): Command<McpClient['id']> {
+    return this._pickClientCommand;
+  }
+
+  /**
+   * Gets the command that copies a command or a block of configuration.
+   *
+   * @readonly
+   */
+  public get copyCommand(): Command<string> {
+    return this._copyCommand;
+  }
+
   // #endregion
 
   // #region Methods
+
+  /**
+   * Reads everything the view shows when it opens.
+   *
+   * @public
+   * @override
+   */
+  public override initialize(): void {
+    super.initialize();
+    void this.load();
+  }
 
   /**
    * Reads everything the view shows.
    *
    * @returns When it is read.
    */
-  public async load(): Promise<void> {
+  private async load(): Promise<void> {
     await this._center.connect();
     this._seenFinished = this._center.finished();
     this._now.set(new Date());
@@ -260,7 +346,7 @@ export class McpViewPresenter {
    * @param level The level.
    * @returns When it is stored.
    */
-  public async setLevel(level: McpLevel): Promise<void> {
+  private async onExecuteSetLevelCommand(level: McpLevel): Promise<void> {
     if (level === this.level()) {
       return;
     }
@@ -276,21 +362,12 @@ export class McpViewPresenter {
   }
 
   /**
-   * Opens the steps of an assistant.
-   *
-   * @param id The assistant.
-   */
-  public pickClient(id: McpClient['id']): void {
-    this._clientId.set(id);
-  }
-
-  /**
    * Copies a command or a block of configuration.
    *
    * @param code The text.
    * @returns When it is copied.
    */
-  public async copy(code: string): Promise<void> {
+  private async onExecuteCopyCommand(code: string): Promise<void> {
     try {
       await this._api.request('clipboard.writeText', { text: code });
       this._copied.set(code);

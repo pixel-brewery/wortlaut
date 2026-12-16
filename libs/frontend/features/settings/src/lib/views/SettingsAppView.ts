@@ -1,6 +1,6 @@
 // #region Imports
 
-import { ChangeDetectionStrategy, Component, inject, type OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ButtonComponent } from '@pixel-brewery/mosaik-elements-angular/components/button';
 import {
@@ -16,7 +16,12 @@ import {
 } from '@pixel-brewery/mosaik-elements-angular/components/segment';
 import { TextBoxComponent } from '@pixel-brewery/mosaik-elements-angular/components/text-box';
 import { ToggleSwitchComponent } from '@pixel-brewery/mosaik-elements-angular/components/toggle-switch';
-import { FailureStateComponent, LoadingStateComponent } from '@pixel-brewery/wortlaut-frontend-ui';
+import {
+  FailureStateComponent,
+  LoadingStateComponent,
+  ValueCommandDirective,
+} from '@pixel-brewery/wortlaut-frontend-ui';
+import { CommandDirective, provideViewPresenter, View } from '@pixel-brewery/presenter-angular';
 import { SettingsAppViewPresenter } from '../view-presenters/SettingsAppViewPresenter';
 
 // #endregion
@@ -31,6 +36,7 @@ import { SettingsAppViewPresenter } from '../view-presenters/SettingsAppViewPres
     ButtonComponent,
     CardComponent,
     CardHeaderComponent,
+    CommandDirective,
     FailureStateComponent,
     KbdComponent,
     LoadingStateComponent,
@@ -41,38 +47,11 @@ import { SettingsAppViewPresenter } from '../view-presenters/SettingsAppViewPres
     SegmentItemComponent,
     TextBoxComponent,
     ToggleSwitchComponent,
+    ValueCommandDirective,
   ],
-  providers: [SettingsAppViewPresenter],
+  providers: [provideViewPresenter(SettingsAppViewPresenter)],
   templateUrl: './SettingsAppView.html',
   styleUrl: './SettingsAppView.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class SettingsAppView implements OnInit {
-  // #region Properties
-
-  /**
-   * Gets the presenter.
-   *
-   * @readonly
-   */
-  protected readonly presenter = inject(SettingsAppViewPresenter);
-
-  // #endregion
-
-  // #region Methods
-
-  /**
-   * @public
-   * @override
-   */
-  public ngOnInit(): void {
-    void this.presenter.load();
-  }
-
-  /** Passes the password box value to the presenter without exposing the stored token. */
-  protected onGithubToken(event: unknown): void {
-    this.presenter.typeGithubToken(String(event));
-  }
-
-  // #endregion
-}
+export class SettingsAppView extends View<SettingsAppViewPresenter> {}

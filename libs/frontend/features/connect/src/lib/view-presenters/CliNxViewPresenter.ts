@@ -9,7 +9,6 @@ import type {
   NxTargets,
   SettingsSourceFile,
 } from '@pixel-brewery/wortlaut-contracts';
-import type { ISettingRow } from '../contracts/ISettingRow';
 import {
   AsyncValue,
   DesktopApi,
@@ -17,6 +16,8 @@ import {
   presetName,
   ShellSession,
 } from '@pixel-brewery/wortlaut-frontend-core';
+import { type Command, command, ViewPresenter } from '@pixel-brewery/presenter-angular';
+import type { ISettingRow } from '../contracts/ISettingRow';
 
 // #endregion
 
@@ -152,7 +153,7 @@ export function toSettingRows(settings: ReadonlyArray<EffectiveSetting>): Array<
  * Owns the CLI and Nx view. The tabs of a project read its effective settings, and the commands work without one.
  */
 @Injectable()
-export class CliNxViewPresenter {
+export class CliNxViewPresenter extends ViewPresenter {
   // #region Fields
 
   private readonly _api = inject(DesktopApi);
@@ -161,6 +162,14 @@ export class CliNxViewPresenter {
   private readonly _search = signal({ text: '' });
   private readonly _copied = signal<string | null>(null);
   private readonly _message = signal<string | null>(null);
+  private readonly _openTabCommand = command<CliNxTab>((tab) => this._tab.set(tab));
+  private readonly _reloadEffectiveCommand = command<void>(() => void this.effective.reload());
+  private readonly _reloadNxCommand = command<void>(() => void this.nx.reload());
+  private readonly _reloadCommandListCommand = command<void>(() => void this.commands.reload());
+  private readonly _copyCommand = command<string>((text) => void this.onExecuteCopyCommand(text));
+  private readonly _openSourceFileCommand = command<void>(
+    () => void this.onExecuteOpenSourceFileCommand(),
+  );
 
   // #endregion
 
@@ -268,16 +277,81 @@ export class CliNxViewPresenter {
    */
   public readonly message = this._message.asReadonly();
 
+  /**
+   * Gets the command that opens a tab.
+   *
+   * @readonly
+   */
+  public get openTabCommand(): Command<CliNxTab> {
+    return this._openTabCommand;
+  }
+
+  /**
+   * Gets the command that resolves the effective settings again.
+   *
+   * @readonly
+   */
+  public get reloadEffectiveCommand(): Command<void> {
+    return this._reloadEffectiveCommand;
+  }
+
+  /**
+   * Gets the command that reads the Nx targets again.
+   *
+   * @readonly
+   */
+  public get reloadNxCommand(): Command<void> {
+    return this._reloadNxCommand;
+  }
+
+  /**
+   * Gets the command that lists the commands of the CLI again.
+   *
+   * @readonly
+   */
+  public get reloadCommandListCommand(): Command<void> {
+    return this._reloadCommandListCommand;
+  }
+
+  /**
+   * Gets the command that copies a command line.
+   *
+   * @readonly
+   */
+  public get copyCommand(): Command<string> {
+    return this._copyCommand;
+  }
+
+  /**
+   * Gets the command that opens the settings file outside of the app.
+   *
+   * @readonly
+   */
+  public get openSourceFileCommand(): Command<void> {
+    return this._openSourceFileCommand;
+  }
+
   // #endregion
 
   // #region Methods
+
+  /**
+   * Loads the view when it opens.
+   *
+   * @public
+   * @override
+   */
+  public override initialize(): void {
+    super.initialize();
+    void this.load();
+  }
 
   /**
    * Loads the view.
    *
    * @returns When it is loaded.
    */
-  public async load(): Promise<void> {
+  private async load(): Promise<void> {
     await Promise.all([
       this.effective.reload(),
       this.source.reload(),
@@ -287,25 +361,16 @@ export class CliNxViewPresenter {
   }
 
   /**
-   * Opens a tab.
-   *
-   * @param tab The tab.
-   */
-  public openTab(tab: CliNxTab): void {
-    this._tab.set(tab);
-  }
-
-  /**
    * Copies a command.
    *
-   * @param command The command.
+   * @param text The command.
    * @returns When it is copied.
    */
-  public async copy(command: string): Promise<void> {
-    await this._api.request('clipboard.writeText', { text: command });
-    this._copied.set(command);
+  private async onExecuteCopyCommand(text: string): Promise<void> {
+    await this._api.request('clipboard.writeText', { text });
+    this._copied.set(text);
     setTimeout(() => {
-      this._copied.update((current) => (current === command ? null : current));
+      this._copied.update((current) => (current === text ? null : current));
     }, COPIED_MS);
   }
 
@@ -314,7 +379,7 @@ export class CliNxViewPresenter {
    *
    * @returns When it is open.
    */
-  public async openSourceFile(): Promise<void> {
+  private async onExecuteOpenSourceFileCommand(): Promise<void> {
     const project = this._shell.project();
 
     this._message.set(null);

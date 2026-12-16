@@ -9,6 +9,8 @@ import {
   ShortcutCenter,
   type ShortcutAction,
 } from '@pixel-brewery/wortlaut-frontend-core';
+import type { IValueChange } from '@pixel-brewery/wortlaut-frontend-ui';
+import { type Command, command, ViewPresenter } from '@pixel-brewery/presenter-angular';
 
 // #endregion
 
@@ -26,6 +28,16 @@ const SHORTCUTS: ReadonlyArray<{ action: ShortcutAction; label: string }> = [
   { action: 'suggest', label: 'Suggest with AI' },
   { action: 'next', label: 'Next open finding' },
 ];
+
+/**
+ * A switch of Running commands.
+ */
+export type AppSwitch = 'startInDryRun' | 'verboseLog' | 'cacheResults';
+
+/**
+ * A choice of the color mode: one of the modes, or `system` to follow the operating system.
+ */
+export type ColorModeChoice = ColorMode | 'system';
 
 /**
  * Writes a size in bytes for the environment table.
@@ -57,7 +69,7 @@ export function bugReportOf(info: AppInfo): string {
  * Owns Settings: application. A change applies immediately, so there is no Save.
  */
 @Injectable()
-export class SettingsAppViewPresenter {
+export class SettingsAppViewPresenter extends ViewPresenter {
   // #region Fields
 
   private readonly _api = inject(DesktopApi);
@@ -69,6 +81,27 @@ export class SettingsAppViewPresenter {
   private readonly _githubTokenDraft = signal('');
   private readonly _githubTokenSaving = signal(false);
   private readonly _githubTokenConfigured = signal<boolean | null>(null);
+  private readonly _reloadCommand = command<void>(() => void this.load());
+  private readonly _switchOnCommand = command<AppSwitch>((name) => void this.switch(name, true));
+  private readonly _switchOffCommand = command<AppSwitch>((name) => void this.switch(name, false));
+  private readonly _pickColorModeCommand = command<ColorModeChoice>(
+    (choice) => void this.change({ colorMode: choice === 'system' ? null : choice }),
+  );
+  private readonly _typeGithubTokenCommand = command<IValueChange>(({ value }) =>
+    // The password box hands over its value as the detail of its event; the stored token never comes back.
+    this._githubTokenDraft.set(String(value)),
+  );
+  private readonly _saveGithubTokenCommand = command<void>(() => void this.saveGithubToken(false));
+  private readonly _clearGithubTokenCommand = command<void>(() => void this.saveGithubToken(true));
+  private readonly _copyInstallCommand = command<void>(
+    () => void this.copy(INSTALL_COMMAND, 'Copied the command.'),
+  );
+  private readonly _copyBugReportCommand = command<void>(
+    () => void this.onExecuteCopyBugReportCommand(),
+  );
+  private readonly _exportRunConfigurationCommand = command<void>(
+    () => void this.onExecuteExportRunConfigurationCommand(),
+  );
 
   // #endregion
 
@@ -78,6 +111,8 @@ export class SettingsAppViewPresenter {
    * Constructs a new instance of the `SettingsAppViewPresenter` class.
    */
   public constructor() {
+    super();
+
     // The mode can change without this view: the system decides until the user picks one.
     const media = globalThis.matchMedia?.('(prefers-color-scheme: dark)') as
       MediaQueryList | undefined;
@@ -177,26 +212,128 @@ export class SettingsAppViewPresenter {
    */
   public readonly note = this._note.asReadonly();
 
+  /**
+   * Gets the command that reads the settings again.
+   *
+   * @readonly
+   */
+  public get reloadCommand(): Command<void> {
+    return this._reloadCommand;
+  }
+
+  /**
+   * Gets the command that turns a switch of Running commands on. The dry run of the title bar stays as it is until the
+   * next start.
+   *
+   * @readonly
+   */
+  public get switchOnCommand(): Command<AppSwitch> {
+    return this._switchOnCommand;
+  }
+
+  /**
+   * Gets the command that turns a switch of Running commands off.
+   *
+   * @readonly
+   */
+  public get switchOffCommand(): Command<AppSwitch> {
+    return this._switchOffCommand;
+  }
+
+  /**
+   * Gets the command that picks the color mode, or `system` to follow the operating system.
+   *
+   * @readonly
+   */
+  public get pickColorModeCommand(): Command<ColorModeChoice> {
+    return this._pickColorModeCommand;
+  }
+
+  /**
+   * Gets the command that updates the unsaved GitHub token.
+   *
+   * @readonly
+   */
+  public get typeGithubTokenCommand(): Command<IValueChange> {
+    return this._typeGithubTokenCommand;
+  }
+
+  /**
+   * Gets the command that saves the typed GitHub token in the system keychain.
+   *
+   * @readonly
+   */
+  public get saveGithubTokenCommand(): Command<void> {
+    return this._saveGithubTokenCommand;
+  }
+
+  /**
+   * Gets the command that clears the GitHub token from the system keychain.
+   *
+   * @readonly
+   */
+  public get clearGithubTokenCommand(): Command<void> {
+    return this._clearGithubTokenCommand;
+  }
+
+  /**
+   * Gets the command that copies the line that adds the command line to a project.
+   *
+   * @readonly
+   */
+  public get copyInstallCommand(): Command<void> {
+    return this._copyInstallCommand;
+  }
+
+  /**
+   * Gets the command that copies what a bug report wants to know.
+   *
+   * @readonly
+   */
+  public get copyBugReportCommand(): Command<void> {
+    return this._copyBugReportCommand;
+  }
+
+  /**
+   * Gets the command that saves the effective settings to a file of the user's choice, without secrets.
+   *
+   * @readonly
+   */
+  public get exportRunConfigurationCommand(): Command<void> {
+    return this._exportRunConfigurationCommand;
+  }
+
   // #endregion
 
   // #region Methods
+
+  /**
+   * Loads the view when it opens.
+   *
+   * @public
+   * @override
+   */
+  public override initialize(): void {
+    super.initialize();
+    void this.load();
+  }
 
   /**
    * Loads the view.
    *
    * @returns When it is loaded.
    */
-  public async load(): Promise<void> {
+  private async load(): Promise<void> {
     await Promise.all([this.settings.reload(), this._shell.loadInfo(), this.loadGithubToken()]);
   }
 
-  /** Updates the unsaved GitHub token. */
-  public typeGithubToken(token: string): void {
-    this._githubTokenDraft.set(token);
-  }
-
-  /** Saves the new token in the system keychain or clears it. */
-  public async saveGithubToken(clear = false): Promise<void> {
+  /**
+   * Saves the new token in the system keychain or clears it.
+   *
+   * @param clear Whether to clear it.
+   * @returns When it is done.
+   */
+  private async saveGithubToken(clear: boolean): Promise<void> {
     const token = clear ? null : this._githubTokenDraft().trim();
 
     if (this._githubTokenSaving() || token === '') {
@@ -221,60 +358,11 @@ export class SettingsAppViewPresenter {
   }
 
   /**
-   * Sets whether the app starts in dry run. The switch of the title bar stays as it is until the next start.
-   *
-   * @param startInDryRun The new value.
-   * @returns When main knows.
-   */
-  public setStartInDryRun(startInDryRun: boolean): Promise<void> {
-    return this.change({ startInDryRun });
-  }
-
-  /**
-   * Sets whether runs write what they do in detail to their log.
-   *
-   * @param verboseLog The new value.
-   * @returns When main knows.
-   */
-  public setVerboseLog(verboseLog: boolean): Promise<void> {
-    return this.change({ verboseLog });
-  }
-
-  /**
-   * Sets whether runs reuse the results of files that did not change.
-   *
-   * @param cacheResults The new value.
-   * @returns When main knows.
-   */
-  public setCacheResults(cacheResults: boolean): Promise<void> {
-    return this.change({ cacheResults });
-  }
-
-  /**
-   * Picks the color mode.
-   *
-   * @param colorMode The mode, or null to follow the system.
-   * @returns When main knows.
-   */
-  public setColorMode(colorMode: ColorMode | null): Promise<void> {
-    return this.change({ colorMode });
-  }
-
-  /**
-   * Copies the line that adds the command line to a project.
-   *
-   * @returns When it is copied.
-   */
-  public copyInstallCommand(): Promise<void> {
-    return this.copy(INSTALL_COMMAND, 'Copied the command.');
-  }
-
-  /**
    * Copies what a bug report wants to know.
    *
    * @returns When it is copied.
    */
-  public async copyBugReport(): Promise<void> {
+  private async onExecuteCopyBugReportCommand(): Promise<void> {
     const info = this._shell.info();
 
     if (info) {
@@ -287,7 +375,7 @@ export class SettingsAppViewPresenter {
    *
    * @returns When it is done.
    */
-  public async exportRunConfiguration(): Promise<void> {
+  private async onExecuteExportRunConfigurationCommand(): Promise<void> {
     const workspace = this._shell.workspace();
 
     if (!workspace) {
@@ -332,6 +420,19 @@ export class SettingsAppViewPresenter {
     } catch (error) {
       this._message.set(error instanceof Error ? error.message : String(error));
     }
+  }
+
+  /**
+   * Sets a switch of Running commands.
+   *
+   * @param name The switch.
+   * @param value The new value.
+   * @returns When main knows.
+   */
+  private switch(name: AppSwitch, value: boolean): Promise<void> {
+    const change: Partial<Pick<AppSettingsView, AppSwitch>> = { [name]: value };
+
+    return this.change(change);
   }
 
   /**

@@ -4,7 +4,7 @@
   <wortlaut-failure-state
     header="This workspace could not be read"
     [message]="presenter.workspace.error()"
-    (retry)="presenter.load()"
+    [presenterCommand]="{ retry: presenter.reloadCommand }"
   />
 } @else if (presenter.workspace.value()) {
   <div class="page-content page-content-scroll">
@@ -60,7 +60,8 @@
                   [value]="color.token"
                   [name]="color.id"
                   [isChecked]="color.isChecked"
-                  (click)="presenter.pickColor(color.id)"
+                  [presenterCommand]="{ click: presenter.pickColorCommand }"
+                  [presenterCommandParameter]="color.id"
                 />
               }
             </div>
@@ -88,7 +89,8 @@
                   [label]="repository.label"
                   [closeable]="true"
                   [variant]="repository.missing ? 'danger' : 'default'"
-                  (closed)="presenter.removeRepository(repository)"
+                  [presenterCommand]="{ closed: presenter.removeRepositoryCommand }"
+                  [presenterCommandParameter]="repository"
                 />
               }
               <mosaik-button
@@ -96,7 +98,7 @@
                 icon="add"
                 size="small"
                 appearance="plain"
-                (click)="presenter.addFolder()"
+                [presenterCommand]="{ click: presenter.addFolderCommand }"
               />
             </div>
           </div>
@@ -112,8 +114,10 @@
               <mosaik-toggle-switch
                 aria-label="Scan for projects"
                 [isChecked]="presenter.scanForProjects()"
-                (checked)="presenter.setScan(true)"
-                (unchecked)="presenter.setScan(false)"
+                [presenterCommand]="{
+                  checked: presenter.enableScanCommand,
+                  unchecked: presenter.disableScanCommand,
+                }"
               />
             </div>
           </div>
@@ -239,14 +243,14 @@
                 variant="neutral"
                 appearance="outline"
                 size="small"
-                (click)="presenter.exportWorkspace()"
+                [presenterCommand]="{ click: presenter.exportCommand }"
               />
               <mosaik-button
                 label="Import workspace"
                 variant="neutral"
                 appearance="outline"
                 size="small"
-                (click)="presenter.chooseImport()"
+                [presenterCommand]="{ click: presenter.chooseImportCommand }"
               />
             </div>
             @if (presenter.exported(); as file) {
@@ -264,7 +268,7 @@
         [content]="
           result.discovered === 1
             ? 'The scan found 1 project in the folders you chose.'
-            : 'The scan found ' + result.discovered + ' projects in the folders you chose.'
+            : `The scan found ${result.discovered} projects in the folders you chose.`
         "
       >
         <mosaik-button
@@ -273,7 +277,7 @@
           size="small"
           variant="neutral"
           appearance="outline"
-          (click)="presenter.openImported()"
+          [presenterCommand]="{ click: presenter.openImportedCommand }"
         />
       </mosaik-message>
       @for (line of presenter.importResultLines(); track line) {
@@ -293,7 +297,7 @@
                 variant="danger"
                 appearance="outline"
                 size="small"
-                (click)="presenter.askRemove()"
+                [presenterCommand]="{ click: presenter.askRemoveCommand }"
               />
             </div>
           </div>
@@ -307,7 +311,7 @@
       label="Discard"
       appearance="plain"
       [disabled]="!presenter.isDirty()"
-      (click)="presenter.discard()"
+      [presenterCommand]="{ click: presenter.discardCommand }"
     />
     <mosaik-button
       label="Save changes"
@@ -315,132 +319,7 @@
       appearance="solid"
       [disabled]="!presenter.canSave()"
       [isBusy]="presenter.busy()"
-      (click)="presenter.save()"
+      [presenterCommand]="{ click: presenter.saveCommand }"
     />
   </div>
-
-  <mosaik-dialog
-    [hasBackdrop]="true"
-    [isOpen]="presenter.importPreview() !== null"
-    [pressEscapeToClose]="true"
-    (closed)="presenter.cancelImport()"
-  >
-    <mosaik-dialog-header slot="header"
-      ><mosaik-dialog-header-text slot="header" text="Import this workspace?"
-    /></mosaik-dialog-header>
-    <mosaik-dialog-content slot="content">
-      @if (presenter.importPreview(); as preview) {
-        <div class="import-preview">
-          <span class="muted"
-            >{{ preview.fileName }} adds a new workspace. Nothing changes until you import it, and
-            keys and logins are not part of it.</span
-          >
-          @if (presenter.importMessage(); as message) {
-            <mosaik-message variant="danger" header="That did not work" [content]="message" />
-          }
-          @if (preview.nameTaken) {
-            <mosaik-message
-              variant="warning"
-              header="This name is taken"
-              content="A workspace of this name exists already. It stays as it is, and this one comes next to it."
-            />
-          }
-          <div class="import-name">
-            <wortlaut-workspace-tile
-              size="small"
-              [code]="preview.code"
-              [color]="preview.color"
-            /><span class="name">{{ preview.name }}</span>
-          </div>
-          <dl class="import-facts">
-            @for (fact of presenter.importFacts(); track fact.label) {
-              <div class="import-fact">
-                <dt class="note">{{ fact.label }}</dt>
-                <dd>{{ fact.value }}</dd>
-              </div>
-            }
-          </dl>
-          <div class="import-group">
-            <span class="name">Repositories</span>
-            <span class="note"
-              >The file names no folders. Choose where each repository is on this computer, and the
-              scan finds its projects.</span
-            >
-            @for (repository of presenter.importRepositories(); track repository.index) {
-              <div class="import-row">
-                <span>{{ repository.name }}</span>
-                @if (repository.folder; as folder) {
-                  <code class="small muted">{{ folder }}</code>
-                }
-                <mosaik-button
-                  label="Choose folder"
-                  variant="neutral"
-                  appearance="outline"
-                  size="small"
-                  (click)="presenter.chooseImportFolder(repository.index)"
-                />
-              </div>
-            } @empty {
-              <span class="note">None.</span>
-            }
-          </div>
-          <div class="import-group">
-            <span class="name">Pinned rule packs</span>
-            <span class="note"
-              >They go through the check of any other pack, with one change set per
-              repository.</span
-            >
-            @for (pack of preview.packs; track pack.id) {
-              <div class="import-row">
-                <span>{{ pack.name }}</span
-                ><code class="small muted">{{ pack.source }}</code>
-              </div>
-            } @empty {
-              <span class="note">None.</span>
-            }
-          </div>
-        </div>
-      }
-    </mosaik-dialog-content>
-    <mosaik-dialog-actions slot="actions">
-      <mosaik-button
-        label="Keep things as they are"
-        appearance="plain"
-        (click)="presenter.cancelImport()"
-      />
-      <mosaik-button
-        label="Import workspace"
-        variant="primary"
-        appearance="solid"
-        [isBusy]="presenter.importing()"
-        (click)="presenter.confirmImport()"
-      />
-    </mosaik-dialog-actions>
-  </mosaik-dialog>
-
-  <mosaik-dialog
-    [hasBackdrop]="true"
-    [isOpen]="presenter.confirmingRemove()"
-    [pressEscapeToClose]="true"
-    (closed)="presenter.cancelRemove()"
-  >
-    <mosaik-dialog-header slot="header"
-      ><mosaik-dialog-header-text slot="header" text="Remove this workspace?"
-    /></mosaik-dialog-header>
-    <mosaik-dialog-content slot="content"
-      ><span class="muted"
-        >It goes from Wortlaut. Your repositories and their files stay where they are.</span
-      ></mosaik-dialog-content
-    >
-    <mosaik-dialog-actions slot="actions">
-      <mosaik-button label="Keep it" appearance="plain" (click)="presenter.cancelRemove()" />
-      <mosaik-button
-        label="Remove workspace"
-        variant="danger"
-        appearance="solid"
-        [isBusy]="presenter.busy()"
-        (click)="presenter.remove()"
-      />
-    </mosaik-dialog-actions>
-  </mosaik-dialog>
 }

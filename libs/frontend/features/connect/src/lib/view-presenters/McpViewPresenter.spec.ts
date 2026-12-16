@@ -15,6 +15,17 @@ import { McpViewPresenter } from './McpViewPresenter';
 
 // #endregion
 
+/**
+ * Lets the asynchronous work a command started settle.
+ */
+async function settle(): Promise<void> {
+  if (vi.isFakeTimers()) {
+    await vi.advanceTimersByTimeAsync(0);
+  } else {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
 const TOOLS: Array<McpTool> = [
   { id: 'detect', description: 'Finds hard-coded strings, without writing.', level: 'read' },
   { id: 'propose_keys', description: 'Suggests keys for hard-coded strings.', level: 'propose' },
@@ -131,7 +142,8 @@ describe('McpViewPresenter', () => {
       const { presenter } = setUp({ level });
 
       // act
-      await presenter.load();
+      presenter.initialize();
+      await settle();
 
       // assert
       expect(presenter.availability()).toBe(count);
@@ -145,10 +157,12 @@ describe('McpViewPresenter', () => {
     // arrange
     const { presenter, request } = setUp();
 
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     // act
-    await presenter.setLevel('write');
+    presenter.setLevelCommand.execute('write');
+    await settle();
 
     // assert
     expect(request).toHaveBeenCalledWith('mcp.setLevel', { level: 'write' });
@@ -159,10 +173,12 @@ describe('McpViewPresenter', () => {
     // arrange
     const { presenter, request } = setUp({ level: 'propose' });
 
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     // act
-    await presenter.setLevel('propose');
+    presenter.setLevelCommand.execute('propose');
+    await settle();
 
     // assert
     expect(request).not.toHaveBeenCalledWith('mcp.setLevel', expect.anything());
@@ -172,10 +188,12 @@ describe('McpViewPresenter', () => {
     // arrange
     const { presenter } = setUp({ failSet: true });
 
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     // act
-    await presenter.setLevel('write');
+    presenter.setLevelCommand.execute('write');
+    await settle();
 
     // assert
     expect(presenter.message()).toBe('The profile cannot be written.');
@@ -186,12 +204,14 @@ describe('McpViewPresenter', () => {
     // arrange
     const { presenter } = setUp();
 
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     // act
     const before = presenter.client()?.id;
 
-    presenter.pickClient('codex');
+    presenter.pickClientCommand.execute('codex');
+    await settle();
 
     // assert
     expect(before).toBe('claude-code');
@@ -205,10 +225,12 @@ describe('McpViewPresenter', () => {
 
     const { presenter, request } = setUp();
 
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     // act
-    await presenter.copy('claude mcp add wortlaut -- node cli.js mcp');
+    presenter.copyCommand.execute('claude mcp add wortlaut -- node cli.js mcp');
+    await settle();
 
     const copied = presenter.copied();
 
@@ -238,7 +260,8 @@ describe('McpViewPresenter', () => {
     });
 
     // act
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     // assert
     expect(presenter.activityRows()).toEqual([
@@ -255,7 +278,8 @@ describe('McpViewPresenter', () => {
     // arrange
     const { presenter, request, emit } = setUp();
 
-    await presenter.load();
+    presenter.initialize();
+    await settle();
     request.mockClear();
 
     // act
@@ -272,7 +296,8 @@ describe('McpViewPresenter', () => {
     const { presenter, request } = setUp();
 
     // act
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     // assert
     expect(request.mock.calls.map(([method]) => method).sort()).toEqual([

@@ -5,7 +5,7 @@
     <wortlaut-failure-state
       header="The providers could not be read"
       [message]="presenter.providers.error()"
-      (retry)="presenter.load()"
+      [presenterCommand]="{ retry: presenter.reloadCommand }"
     />
   } @else {
     <section aria-label="AI" class="card-section">
@@ -35,7 +35,8 @@
                   appearance="outline"
                   [label]="provider.action"
                   [isBusy]="provider.isBusy"
-                  (click)="presenter.actOnAssistant(provider)"
+                  [presenterCommand]="{ click: presenter.actOnAssistantCommand }"
+                  [presenterCommandParameter]="provider"
                 />
               </div>
               @if (provider.hint; as hint) {
@@ -72,7 +73,8 @@
                     [placeholder]="provider.placeholder"
                     [revealable]="true"
                     [value]="provider.typed"
-                    (input)="onKey(provider.id, $event)"
+                    [wortlautValueCommand]="presenter.typeKeyCommand"
+                    [wortlautValueCommandKey]="provider.id"
                   />
                 </div>
                 <div class="actions">
@@ -82,14 +84,16 @@
                     [label]="provider.action"
                     [disabled]="!provider.canAct"
                     [isBusy]="provider.isBusy"
-                    (click)="presenter.actOnKey($any(provider.id))"
+                    [presenterCommand]="{ click: presenter.actOnKeyCommand }"
+                    [presenterCommandParameter]="provider.id"
                   />
                   @if (provider.hasKey) {
                     <mosaik-button
                       label="Clear"
                       appearance="plain"
                       [disabled]="provider.isBusy"
-                      (click)="presenter.clearKey($any(provider.id))"
+                      [presenterCommand]="{ click: presenter.clearKeyCommand }"
+                      [presenterCommandParameter]="provider.id"
                     />
                   }
                 </div>
@@ -112,7 +116,7 @@
       <wortlaut-failure-state
         header="The settings could not be read"
         [message]="presenter.defaults.error()"
-        (retry)="presenter.load()"
+        [presenterCommand]="{ retry: presenter.reloadCommand }"
       />
     } @else if (presenter.defaults.value()) {
       <wortlaut-dry-run-notice
@@ -235,7 +239,8 @@
                   [multiline]="true"
                   [multilineRows]="3"
                   [value]="field.value"
-                  (input)="onLocaleInstructions(field.code, $event)"
+                  [wortlautValueCommand]="presenter.setLocaleInstructionsCommand"
+                  [wortlautValueCommandKey]="field.code"
                 />
               </div>
             }
@@ -262,8 +267,11 @@
               <mosaik-toggle-switch
                 aria-label="Review before writing"
                 [isChecked]="presenter.safety().reviewBeforeWriting"
-                (checked)="presenter.setSafety('reviewBeforeWriting', true)"
-                (unchecked)="presenter.setSafety('reviewBeforeWriting', false)"
+                [presenterCommand]="{
+                  checked: presenter.enableSafetyCommand,
+                  unchecked: presenter.disableSafetyCommand,
+                }"
+                [presenterCommandParameter]="'reviewBeforeWriting'"
               />
             </div>
             <div class="field-row">
@@ -277,8 +285,11 @@
               <mosaik-toggle-switch
                 aria-label="Protect placeholders"
                 [isChecked]="presenter.safety().protectPlaceholders"
-                (checked)="presenter.setSafety('protectPlaceholders', true)"
-                (unchecked)="presenter.setSafety('protectPlaceholders', false)"
+                [presenterCommand]="{
+                  checked: presenter.enableSafetyCommand,
+                  unchecked: presenter.disableSafetyCommand,
+                }"
+                [presenterCommandParameter]="'protectPlaceholders'"
               />
             </div>
             <div class="field-row">
@@ -292,8 +303,11 @@
               <mosaik-toggle-switch
                 aria-label="Keep partial results"
                 [isChecked]="presenter.safety().keepPartialResults"
-                (checked)="presenter.setSafety('keepPartialResults', true)"
-                (unchecked)="presenter.setSafety('keepPartialResults', false)"
+                [presenterCommand]="{
+                  checked: presenter.enableSafetyCommand,
+                  unchecked: presenter.disableSafetyCommand,
+                }"
+                [presenterCommandParameter]="'keepPartialResults'"
               />
             </div>
             <div class="field-row">
@@ -304,8 +318,11 @@
               <mosaik-toggle-switch
                 aria-label="Keep raw AI output"
                 [isChecked]="presenter.safety().keepRawOutput"
-                (checked)="presenter.setSafety('keepRawOutput', true)"
-                (unchecked)="presenter.setSafety('keepRawOutput', false)"
+                [presenterCommand]="{
+                  checked: presenter.enableSafetyCommand,
+                  unchecked: presenter.disableSafetyCommand,
+                }"
+                [presenterCommandParameter]="'keepRawOutput'"
               />
             </div>
           </div>
@@ -343,7 +360,7 @@
         label="Discard"
         appearance="plain"
         [disabled]="!presenter.isDirty()"
-        (click)="presenter.discard()"
+        [presenterCommand]="{ click: presenter.discardCommand }"
       />
       <mosaik-button
         label="Save changes"
@@ -351,7 +368,7 @@
         appearance="solid"
         [disabled]="!presenter.canSave()"
         [isBusy]="presenter.busy()"
-        (click)="presenter.save()"
+        [presenterCommand]="{ click: presenter.saveCommand }"
       />
     </div>
   </div>

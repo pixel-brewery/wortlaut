@@ -1,6 +1,6 @@
 // #region Imports
 
-import { ChangeDetectionStrategy, Component, inject, type OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { AnchorComponent } from '@pixel-brewery/mosaik-elements-angular/components/anchor';
 import { BadgeComponent } from '@pixel-brewery/mosaik-elements-angular/components/badge';
 import { ButtonComponent } from '@pixel-brewery/mosaik-elements-angular/components/button';
@@ -29,6 +29,7 @@ import {
   TableHeaderRowComponent,
 } from '@pixel-brewery/mosaik-elements-angular/components/table';
 import { FailureStateComponent, LoadingStateComponent } from '@pixel-brewery/wortlaut-frontend-ui';
+import { CommandDirective, provideViewPresenter, View } from '@pixel-brewery/presenter-angular';
 import { McpViewPresenter } from '../view-presenters/McpViewPresenter';
 
 // #endregion
@@ -46,6 +47,7 @@ import { McpViewPresenter } from '../view-presenters/McpViewPresenter';
     ButtonComponent,
     CardComponent,
     CardHeaderComponent,
+    CommandDirective,
     DotComponent,
     EmptyStateComponent,
     FailureStateComponent,
@@ -63,32 +65,9 @@ import { McpViewPresenter } from '../view-presenters/McpViewPresenter';
     TableHeaderComponent,
     TableHeaderRowComponent,
   ],
-  providers: [McpViewPresenter],
+  providers: [provideViewPresenter(McpViewPresenter)],
   templateUrl: './McpView.html',
   styleUrl: './McpView.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class McpView implements OnInit {
-  // #region Properties
-
-  /**
-   * Gets the presenter.
-   *
-   * @readonly
-   */
-  protected readonly presenter = inject(McpViewPresenter);
-
-  // #endregion
-
-  // #region Methods
-
-  /**
-   * @public
-   * @override
-   */
-  public ngOnInit(): void {
-    void this.presenter.load();
-  }
-
-  // #endregion
-}
+export class McpView extends View<McpViewPresenter> {}

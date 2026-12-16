@@ -4,11 +4,29 @@ import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import type { ProjectSettings, WorkspaceDetail } from '@pixel-brewery/wortlaut-contracts';
 import { DesktopApi, ShellSession } from '@pixel-brewery/wortlaut-frontend-core';
+import { of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ImportWorkspaceDialog } from '../services/ImportWorkspaceDialog';
+import { RemoveWorkspaceDialog } from '../services/RemoveWorkspaceDialog';
 import { SettingsProjectViewPresenter } from './SettingsProjectViewPresenter';
 import { SettingsWorkspaceViewPresenter } from './SettingsWorkspaceViewPresenter';
 
+// The questions are dialogs; their own presenters are tested on their own.
+vi.mock('../services/ImportWorkspaceDialog', () => ({ ImportWorkspaceDialog: class {} }));
+vi.mock('../services/RemoveWorkspaceDialog', () => ({ RemoveWorkspaceDialog: class {} }));
+
 // #endregion
+
+/**
+ * Lets the asynchronous work a command started settle.
+ */
+async function settle(): Promise<void> {
+  if (vi.isFakeTimers()) {
+    await vi.advanceTimersByTimeAsync(0);
+  } else {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
 
 const WORKSPACE: WorkspaceDetail = {
   id: 'w1',
@@ -43,6 +61,7 @@ function setUp<T>(
   state: unknown,
   answer: unknown,
   answers: Record<string, unknown> = {},
+  dialogs: { imported?: unknown; removal?: unknown } = {},
 ) {
   const request = vi.fn((method: string, _payload: unknown): Promise<unknown> => {
     if (method in answers) {
@@ -61,15 +80,26 @@ function setUp<T>(
     }
   });
 
+  const showImport = vi.fn(() => of(dialogs.imported ?? null));
+  const showRemoval = vi.fn(() => of(dialogs.removal ?? null));
+
   TestBed.configureTestingModule({
     providers: [
       presenter,
       { provide: DesktopApi, useValue: { request, onEvent: () => () => undefined } },
       { provide: Router, useValue: { navigate: vi.fn(() => Promise.resolve(true)) } },
+      { provide: ImportWorkspaceDialog, useValue: { show: showImport } },
+      { provide: RemoveWorkspaceDialog, useValue: { show: showRemoval } },
     ],
   });
 
-  return { presenter: TestBed.inject(presenter), session: TestBed.inject(ShellSession), request };
+  return {
+    presenter: TestBed.inject(presenter),
+    session: TestBed.inject(ShellSession),
+    request,
+    showImport,
+    showRemoval,
+  };
 }
 
 const OPEN = {
@@ -97,7 +127,8 @@ describe('SettingsWorkspaceViewPresenter', () => {
     const { presenter, session, request } = setUp(SettingsWorkspaceViewPresenter, OPEN, WORKSPACE);
 
     await session.refresh();
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     expect(request).toHaveBeenCalledWith('workspace.get', { workspaceId: 'w1' });
     expect(presenter.form.baseLocale().value()).toBe('en');
@@ -119,7 +150,8 @@ describe('SettingsWorkspaceViewPresenter', () => {
     });
 
     await session.refresh();
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     expect(presenter.form.baseLocale().value()).toBe('');
     expect(presenter.form.preset().value()).toBe('');
@@ -145,7 +177,8 @@ describe('SettingsProjectViewPresenter', () => {
     const { presenter, session, request } = setUp(SettingsProjectViewPresenter, OPEN, PROJECT);
 
     await session.refresh();
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     expect(request).toHaveBeenCalledWith('project.settings', { projectId: 'p1' });
     expect(presenter.form.preset().value()).toBe('react');
@@ -169,7 +202,8 @@ describe('SettingsProjectViewPresenter', () => {
     });
 
     await session.refresh();
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     // assert
     expect(presenter.isDirty()).toBe(false);
@@ -177,9 +211,11 @@ describe('SettingsProjectViewPresenter', () => {
     // act
     presenter.form.prefix().value.set('app');
     presenter.entriesForm.usedKeys().value.set('loc.*');
-    presenter.addEntry('usedKeys');
-    presenter.setRule('empty-values', false);
-    await presenter.save();
+    presenter.addEntryCommand.execute('usedKeys');
+    await settle();
+    presenter.uncheckRuleCommand.execute('empty-values');
+    presenter.saveCommand.execute();
+    await settle();
 
     // assert
     expect(request).toHaveBeenCalledWith('config.update', {
@@ -199,11 +235,13 @@ describe('SettingsProjectViewPresenter', () => {
     });
 
     await session.refresh();
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     // act
-    await presenter.addResourceRoot();
-    presenter.removeResourceRoot({ index: 0, token: null });
+    presenter.addResourceRootCommand.execute();
+    await settle();
+    presenter.removeResourceRootCommand.execute({ index: 0, token: null });
 
     // assert
     expect(request).toHaveBeenCalledWith('dialog.chooseFolder', {
@@ -217,7 +255,8 @@ describe('SettingsProjectViewPresenter', () => {
     });
 
     // act
-    presenter.discard();
+    presenter.discardCommand.execute();
+    await settle();
 
     // assert
     expect(presenter.isDirty()).toBe(false);
@@ -231,10 +270,12 @@ describe('SettingsProjectViewPresenter', () => {
     });
 
     await session.refresh();
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     // act
-    await presenter.chooseSourceRoot();
+    presenter.chooseSourceRootCommand.execute();
+    await settle();
 
     // assert
     expect(presenter.message()).toBe('Choose a folder inside the project.');
@@ -246,11 +287,13 @@ describe('SettingsProjectViewPresenter', () => {
     const { presenter, session } = setUp(SettingsProjectViewPresenter, OPEN, PROJECT);
 
     await session.refresh();
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     // act
     presenter.entriesForm.targetLocales().value.set('not a locale');
-    presenter.addEntry('targetLocales');
+    presenter.addEntryCommand.execute('targetLocales');
+    await settle();
 
     // assert
     expect(presenter.message()).toContain('is no locale');
@@ -268,7 +311,8 @@ describe('SettingsWorkspaceViewPresenter saving', () => {
     const { presenter, session, request } = setUp(SettingsWorkspaceViewPresenter, OPEN, WORKSPACE);
 
     await session.refresh();
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     // assert
     expect(presenter.isDirty()).toBe(false);
@@ -276,14 +320,16 @@ describe('SettingsWorkspaceViewPresenter saving', () => {
 
     // act
     presenter.form.name().value.set('Acme two');
-    presenter.pickColor('blue');
+    presenter.pickColorCommand.execute('blue');
+    await settle();
     presenter.form.targetLocales().value.set('de, fr');
 
     // assert
     expect(presenter.canSave()).toBe(true);
 
     // act
-    await presenter.save();
+    presenter.saveCommand.execute();
+    await settle();
 
     // assert
     expect(request).toHaveBeenCalledWith('workspace.update', {
@@ -303,7 +349,8 @@ describe('SettingsWorkspaceViewPresenter saving', () => {
     const { presenter, session } = setUp(SettingsWorkspaceViewPresenter, OPEN, WORKSPACE);
 
     await session.refresh();
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     // act
     presenter.form.code().value.set('long code');
@@ -313,24 +360,93 @@ describe('SettingsWorkspaceViewPresenter saving', () => {
     expect(presenter.canSave()).toBe(false);
   });
 
-  it('asks before a workspace goes', async () => {
+  it('asks before a workspace goes, and says why it could not go', async () => {
     // arrange
-    const { presenter, session, request } = setUp(SettingsWorkspaceViewPresenter, OPEN, WORKSPACE);
+    const { presenter, session, request, showRemoval } = setUp(
+      SettingsWorkspaceViewPresenter,
+      OPEN,
+      WORKSPACE,
+      {},
+      { removal: { error: 'The profile cannot be written.' } },
+    );
 
     await session.refresh();
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     // act
-    presenter.askRemove();
+    presenter.askRemoveCommand.execute();
 
     // assert
-    expect(presenter.confirmingRemove()).toBe(true);
+    expect(showRemoval).toHaveBeenCalledWith('w1');
     expect(request).not.toHaveBeenCalledWith('workspace.remove', expect.anything());
+    expect(presenter.message()).toBe('The profile cannot be written.');
+  });
+
+  it('keeps the page as it is when the workspace is kept', async () => {
+    // arrange
+    const { presenter, session } = setUp(SettingsWorkspaceViewPresenter, OPEN, WORKSPACE);
+
+    await session.refresh();
+    presenter.initialize();
+    await settle();
 
     // act
-    await presenter.remove();
+    presenter.askRemoveCommand.execute();
 
     // assert
-    expect(request).toHaveBeenCalledWith('workspace.remove', { workspaceId: 'w1' });
+    expect(presenter.message()).toBeNull();
+  });
+
+  it('asks before a checked file is imported and shows what the import did', async () => {
+    // arrange
+    const preview = { importId: 'i1', name: 'Imported' };
+    const result = {
+      workspaceId: 'w2',
+      discovered: 2,
+      packs: [{ name: 'Shared', state: 'pending', detail: null }],
+    };
+    const { presenter, session, showImport } = setUp(
+      SettingsWorkspaceViewPresenter,
+      OPEN,
+      WORKSPACE,
+      { 'workspace.chooseImport': { preview } },
+      { imported: result },
+    );
+
+    await session.refresh();
+    presenter.initialize();
+    await settle();
+
+    // act
+    presenter.chooseImportCommand.execute();
+    await settle();
+
+    // assert
+    expect(showImport).toHaveBeenCalledWith(preview);
+    expect(presenter.importResult()).toEqual(result);
+    expect(presenter.importResultLines()).toEqual(['Shared: waits in Review']);
+  });
+
+  it('opens no question when no file was chosen', async () => {
+    // arrange
+    const { presenter, session, showImport } = setUp(
+      SettingsWorkspaceViewPresenter,
+      OPEN,
+      WORKSPACE,
+      { 'workspace.chooseImport': { preview: null } },
+    );
+
+    await session.refresh();
+    presenter.initialize();
+    await settle();
+
+    // act
+    presenter.chooseImportCommand.execute();
+    await settle();
+
+    // assert
+    expect(showImport).not.toHaveBeenCalled();
+    expect(presenter.importResult()).toBeNull();
   });
 });

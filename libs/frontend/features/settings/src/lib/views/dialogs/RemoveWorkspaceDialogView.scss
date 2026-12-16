@@ -1,0 +1,4 @@
+// The question renders through the templates of the dialog; the host itself holds nothing.
+:host {
+  display: contents;
+}

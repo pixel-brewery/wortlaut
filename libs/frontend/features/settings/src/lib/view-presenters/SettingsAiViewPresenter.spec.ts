@@ -8,6 +8,17 @@ import { describeProviderBadge, SettingsAiViewPresenter } from './SettingsAiView
 
 // #endregion
 
+/**
+ * Lets the asynchronous work a command started settle.
+ */
+async function settle(): Promise<void> {
+  if (vi.isFakeTimers()) {
+    await vi.advanceTimersByTimeAsync(0);
+  } else {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
 const KEY = 'test-key-not-real';
 
 const PROVIDERS: Array<AiProvider> = [
@@ -115,7 +126,8 @@ async function loaded(hasProject = true) {
   const context = setUp(hasProject);
 
   await context.session.refresh();
-  await context.presenter.load();
+  context.presenter.initialize();
+  await settle();
 
   return context;
 }
@@ -160,7 +172,8 @@ describe('SettingsAiViewPresenter', () => {
     const { presenter, request } = await loaded();
 
     // act
-    await presenter.actOnAssistant(PROVIDERS[0]);
+    presenter.actOnAssistantCommand.execute(PROVIDERS[0]);
+    await settle();
 
     // assert
     expect(request).toHaveBeenCalledWith('ai.checkLogin', { providerId: 'claude-code' });
@@ -172,7 +185,8 @@ describe('SettingsAiViewPresenter', () => {
     const { presenter, request } = await loaded();
 
     // act
-    await presenter.actOnAssistant(PROVIDERS[1]);
+    presenter.actOnAssistantCommand.execute(PROVIDERS[1]);
+    await settle();
 
     // assert
     expect(request).toHaveBeenCalledWith('ai.installHint', { providerId: 'codex' });
@@ -183,11 +197,12 @@ describe('SettingsAiViewPresenter', () => {
     // arrange
     const { presenter, request } = await loaded();
 
-    presenter.typeKey('google', ` ${KEY} `);
+    presenter.typeKeyCommand.execute({ key: 'google', value: ` ${KEY} ` });
     expect(presenter.keyed()[1]).toMatchObject({ action: 'Set key', canAct: true });
 
     // act
-    await presenter.actOnKey('google');
+    presenter.actOnKeyCommand.execute('google');
+    await settle();
 
     // assert
     expect(request).toHaveBeenCalledWith('ai.setKey', { providerId: 'google', key: KEY });
@@ -200,12 +215,14 @@ describe('SettingsAiViewPresenter', () => {
     const { presenter, request } = await loaded();
 
     // act
-    await presenter.actOnKey('openai');
+    presenter.actOnKeyCommand.execute('openai');
+    await settle();
     expect(presenter.keyed()[0].test).toEqual({
       ok: true,
       message: 'The provider accepted this key.',
     });
-    await presenter.clearKey('openai');
+    presenter.clearKeyCommand.execute('openai');
+    await settle();
 
     // assert
     expect(request).toHaveBeenCalledWith('ai.testKey', { providerId: 'openai' });
@@ -218,12 +235,13 @@ describe('SettingsAiViewPresenter', () => {
 
     presenter.form.chunkSize().value.set('25');
     presenter.form.defaultProvider().value.set('claude-code');
-    presenter.setLocaleInstructions('de', 'Use Sie.');
-    presenter.setSafety('keepRawOutput', true);
+    presenter.setLocaleInstructionsCommand.execute({ key: 'de', value: 'Use Sie.' });
+    presenter.enableSafetyCommand.execute('keepRawOutput');
     expect(presenter.isDirty()).toBe(true);
 
     // act
-    await presenter.save();
+    presenter.saveCommand.execute();
+    await settle();
 
     // assert
     expect(request).toHaveBeenCalledWith('ai.setDefaultProvider', { providerId: 'claude-code' });
@@ -256,7 +274,8 @@ describe('SettingsAiViewPresenter', () => {
     expect(presenter.error()).toContain('1 to 100');
     expect(presenter.canSave()).toBe(false);
 
-    presenter.discard();
+    presenter.discardCommand.execute();
+    await settle();
     expect(presenter.form.chunkSize().value()).toBe('10');
     expect(presenter.isDirty()).toBe(false);
   });

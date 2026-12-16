@@ -8,6 +8,17 @@ import { bugReportOf, formatMemory, SettingsAppViewPresenter } from './SettingsA
 
 // #endregion
 
+/**
+ * Lets the asynchronous work a command started settle.
+ */
+async function settle(): Promise<void> {
+  if (vi.isFakeTimers()) {
+    await vi.advanceTimersByTimeAsync(0);
+  } else {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
 const SETTINGS: AppSettingsView = {
   startInDryRun: true,
   verboseLog: false,
@@ -82,12 +93,16 @@ describe('SettingsAppViewPresenter', () => {
     // arrange
     const { presenter, request } = setUp();
 
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     // act
-    await presenter.setVerboseLog(true);
-    await presenter.setCacheResults(false);
-    await presenter.setColorMode('dark');
+    presenter.switchOnCommand.execute('verboseLog');
+    await settle();
+    presenter.switchOffCommand.execute('cacheResults');
+    await settle();
+    presenter.pickColorModeCommand.execute('dark');
+    await settle();
 
     // assert
     expect(request).toHaveBeenLastCalledWith('app.saveSettings', {
@@ -107,10 +122,12 @@ describe('SettingsAppViewPresenter', () => {
     // arrange
     const { presenter, request } = setUp();
 
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     // act
-    await presenter.setStartInDryRun(true);
+    presenter.switchOnCommand.execute('startInDryRun');
+    await settle();
 
     // assert
     expect(request).not.toHaveBeenCalledWith('app.saveSettings', expect.anything());
@@ -119,9 +136,12 @@ describe('SettingsAppViewPresenter', () => {
   it('returns from a fixed appearance to the operating system setting', async () => {
     const { presenter, request } = setUp();
 
-    await presenter.load();
-    await presenter.setColorMode('dark');
-    await presenter.setColorMode(null);
+    presenter.initialize();
+    await settle();
+    presenter.pickColorModeCommand.execute('dark');
+    await settle();
+    presenter.pickColorModeCommand.execute('system');
+    await settle();
 
     expect(request).toHaveBeenLastCalledWith('app.saveSettings', {
       startInDryRun: true,
@@ -135,15 +155,18 @@ describe('SettingsAppViewPresenter', () => {
   it('clears the typed token after saving and only keeps its status', async () => {
     const { presenter, request } = setUp();
 
-    await presenter.load();
-    presenter.typeGithubToken('fixture-token');
-    await presenter.saveGithubToken();
+    presenter.initialize();
+    await settle();
+    presenter.typeGithubTokenCommand.execute({ key: undefined, value: 'fixture-token' });
+    presenter.saveGithubTokenCommand.execute();
+    await settle();
 
     expect(request).toHaveBeenLastCalledWith('app.setGithubToken', { token: 'fixture-token' });
     expect(presenter.githubTokenDraft()).toBe('');
     expect(presenter.githubTokenConfigured()).toBe(true);
 
-    await presenter.saveGithubToken(true);
+    presenter.clearGithubTokenCommand.execute();
+    await settle();
 
     expect(request).toHaveBeenLastCalledWith('app.setGithubToken', { token: null });
     expect(presenter.githubTokenConfigured()).toBe(false);
@@ -153,10 +176,12 @@ describe('SettingsAppViewPresenter', () => {
     // arrange
     const { presenter } = setUp({ failSave: true });
 
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     // act
-    await presenter.setVerboseLog(true);
+    presenter.switchOnCommand.execute('verboseLog');
+    await settle();
 
     // assert
     expect(presenter.message()).toBe('The profile cannot be written.');
@@ -168,7 +193,8 @@ describe('SettingsAppViewPresenter', () => {
     const { presenter } = setUp();
 
     // act
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     // assert
     expect(presenter.environment()).toEqual([
@@ -191,10 +217,12 @@ describe('SettingsAppViewPresenter', () => {
     // arrange
     const { presenter, request } = setUp();
 
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     // act
-    await presenter.copyBugReport();
+    presenter.copyBugReportCommand.execute();
+    await settle();
 
     // assert
     expect(request).toHaveBeenCalledWith('clipboard.writeText', {
@@ -208,10 +236,12 @@ describe('SettingsAppViewPresenter', () => {
     const { presenter, request, shell } = setUp({ file: null });
 
     await shell.refresh();
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     // act
-    await presenter.exportRunConfiguration();
+    presenter.exportRunConfigurationCommand.execute();
+    await settle();
 
     // assert
     expect(request).toHaveBeenCalledWith('config.exportRun', {

@@ -15,6 +15,8 @@ import {
   localeName,
   ShellSession,
 } from '@pixel-brewery/wortlaut-frontend-core';
+import type { IValueChange } from '@pixel-brewery/wortlaut-frontend-ui';
+import { type Command, command, ViewPresenter } from '@pixel-brewery/presenter-angular';
 
 // #endregion
 
@@ -22,6 +24,16 @@ import {
  * What the default provider field holds for none.
  */
 const NO_DEFAULT = 'none';
+
+/**
+ * The providers that work with an API key.
+ */
+export type KeyProviderId = 'openai' | 'google';
+
+/**
+ * A switch of the section Safety.
+ */
+export type SafetySwitch = keyof AiDefaults['safety'];
 
 /**
  * Says how a provider stands, for its badge.
@@ -50,7 +62,7 @@ export function describeProviderBadge(provider: Pick<AiProvider, 'state'>): {
  * goes to the profile, and everything else to the configuration of the repository, as a change set.
  */
 @Injectable()
-export class SettingsAiViewPresenter {
+export class SettingsAiViewPresenter extends ViewPresenter {
   // #region Fields
 
   private readonly _api = inject(DesktopApi);
@@ -79,6 +91,31 @@ export class SettingsAiViewPresenter {
   private readonly _message = signal<string | null>(null);
   private readonly _busy = signal(false);
   private readonly _modelsOfProvider = signal<ReadonlyArray<string>>([]);
+  private readonly _reloadCommand = command<void>(() => void this.load());
+  private readonly _actOnAssistantCommand = command<AiProvider>(
+    (provider) => void this.onExecuteActOnAssistantCommand(provider),
+  );
+  private readonly _typeKeyCommand = command<IValueChange<string>>(({ key, value }) =>
+    // The password box hands over its value as the detail of its event.
+    this._keys.update((keys) => ({ ...keys, [key]: String(value) })),
+  );
+  private readonly _actOnKeyCommand = command<KeyProviderId>(
+    (providerId) => void this.onExecuteActOnKeyCommand(providerId),
+  );
+  private readonly _clearKeyCommand = command<KeyProviderId>(
+    (providerId) => void this.onExecuteClearKeyCommand(providerId),
+  );
+  private readonly _setLocaleInstructionsCommand = command<IValueChange<string>>(({ key, value }) =>
+    this._localeInstructions.update((current) => ({ ...current, [key]: String(value) })),
+  );
+  private readonly _enableSafetyCommand = command<SafetySwitch>((name) =>
+    this.setSafety(name, true),
+  );
+  private readonly _disableSafetyCommand = command<SafetySwitch>((name) =>
+    this.setSafety(name, false),
+  );
+  private readonly _discardCommand = command<void>(() => this.discard());
+  private readonly _saveCommand = command<void>(() => void this.onExecuteSaveCommand());
 
   // #endregion
 
@@ -277,16 +314,119 @@ export class SettingsAiViewPresenter {
     () => this.isDirty() && this.error() === null && !this._busy(),
   );
 
+  /**
+   * Gets the command that reads the providers and the defaults again.
+   *
+   * @readonly
+   */
+  public get reloadCommand(): Command<void> {
+    return this._reloadCommand;
+  }
+
+  /**
+   * Gets the command that asks a local assistant for its login, or shows how to install it. It starts no login and
+   * installs nothing.
+   *
+   * @readonly
+   */
+  public get actOnAssistantCommand(): Command<AiProvider> {
+    return this._actOnAssistantCommand;
+  }
+
+  /**
+   * Gets the command that takes what the user typed as a key of a provider. It stays here until it goes to the
+   * keychain, and it is forgotten right after.
+   *
+   * @readonly
+   */
+  public get typeKeyCommand(): Command<IValueChange<string>> {
+    return this._typeKeyCommand;
+  }
+
+  /**
+   * Gets the command that sets the typed key of a provider, or tests the saved one.
+   *
+   * @readonly
+   */
+  public get actOnKeyCommand(): Command<KeyProviderId> {
+    return this._actOnKeyCommand;
+  }
+
+  /**
+   * Gets the command that removes the key of a provider from the keychain.
+   *
+   * @readonly
+   */
+  public get clearKeyCommand(): Command<KeyProviderId> {
+    return this._clearKeyCommand;
+  }
+
+  /**
+   * Gets the command that sets the instructions of a locale, keyed by its code.
+   *
+   * @readonly
+   */
+  public get setLocaleInstructionsCommand(): Command<IValueChange<string>> {
+    return this._setLocaleInstructionsCommand;
+  }
+
+  /**
+   * Gets the command that turns a switch of the section Safety on.
+   *
+   * @readonly
+   */
+  public get enableSafetyCommand(): Command<SafetySwitch> {
+    return this._enableSafetyCommand;
+  }
+
+  /**
+   * Gets the command that turns a switch of the section Safety off.
+   *
+   * @readonly
+   */
+  public get disableSafetyCommand(): Command<SafetySwitch> {
+    return this._disableSafetyCommand;
+  }
+
+  /**
+   * Gets the command that goes back to what is saved.
+   *
+   * @readonly
+   */
+  public get discardCommand(): Command<void> {
+    return this._discardCommand;
+  }
+
+  /**
+   * Gets the command that saves: the default provider to the profile, and the rest as one change set for the repository.
+   *
+   * @readonly
+   */
+  public get saveCommand(): Command<void> {
+    return this._saveCommand;
+  }
+
   // #endregion
 
   // #region Methods
+
+  /**
+   * Loads the view when it opens.
+   *
+   * @public
+   * @override
+   */
+  public override initialize(): void {
+    super.initialize();
+    void this.load();
+  }
 
   /**
    * Loads the view.
    *
    * @returns When it is loaded.
    */
-  public async load(): Promise<void> {
+  private async load(): Promise<void> {
     await Promise.all([this.providers.reload(), this.defaults.reload()]);
     this.discard();
   }
@@ -297,7 +437,7 @@ export class SettingsAiViewPresenter {
    * @param provider The provider.
    * @returns When the answer is there.
    */
-  public async actOnAssistant(provider: AiProvider): Promise<void> {
+  private async onExecuteActOnAssistantCommand(provider: AiProvider): Promise<void> {
     this._busyProvider.set(provider.id);
     this._providerMessage.set(null);
 
@@ -330,22 +470,12 @@ export class SettingsAiViewPresenter {
   }
 
   /**
-   * Takes what the user typed as a key. It stays here until it goes to the keychain, and it is forgotten right after.
-   *
-   * @param providerId The provider.
-   * @param key What was typed.
-   */
-  public typeKey(providerId: string, key: string): void {
-    this._keys.update((keys) => ({ ...keys, [providerId]: key }));
-  }
-
-  /**
    * Sets the typed key, or tests the saved one.
    *
    * @param providerId The provider.
    * @returns When it is done.
    */
-  public async actOnKey(providerId: 'openai' | 'google'): Promise<void> {
+  private async onExecuteActOnKeyCommand(providerId: KeyProviderId): Promise<void> {
     const typed = (this._keys()[providerId] ?? '').trim();
 
     this._busyProvider.set(providerId);
@@ -375,7 +505,7 @@ export class SettingsAiViewPresenter {
    * @param providerId The provider.
    * @returns When it is done.
    */
-  public async clearKey(providerId: 'openai' | 'google'): Promise<void> {
+  private async onExecuteClearKeyCommand(providerId: KeyProviderId): Promise<void> {
     this._busyProvider.set(providerId);
     this._providerMessage.set(null);
     this._tests.update(({ [providerId]: _old, ...others }) => others);
@@ -391,29 +521,19 @@ export class SettingsAiViewPresenter {
   }
 
   /**
-   * Sets the instructions of a locale.
-   *
-   * @param code The locale.
-   * @param text The instructions.
-   */
-  public setLocaleInstructions(code: string, text: string): void {
-    this._localeInstructions.update((current) => ({ ...current, [code]: text }));
-  }
-
-  /**
    * Sets a switch of the section Safety.
    *
    * @param name The switch.
    * @param value The new value.
    */
-  public setSafety(name: keyof AiDefaults['safety'], value: boolean): void {
+  private setSafety(name: SafetySwitch, value: boolean): void {
     this._safety.update((safety) => ({ ...safety, [name]: value }));
   }
 
   /**
    * Goes back to what is saved.
    */
-  public discard(): void {
+  private discard(): void {
     const saved = this.defaults.value();
 
     if (saved) {
@@ -439,7 +559,7 @@ export class SettingsAiViewPresenter {
    *
    * @returns When it is done.
    */
-  public async save(): Promise<void> {
+  private async onExecuteSaveCommand(): Promise<void> {
     const project = this._shell.project();
     const saved = this.defaults.value();
 
@@ -480,7 +600,7 @@ export class SettingsAiViewPresenter {
    *
    * @returns When they are known.
    */
-  public async loadModels(): Promise<void> {
+  private async loadModels(): Promise<void> {
     const provider = this._model().defaultProvider;
 
     this._modelsOfProvider.set(

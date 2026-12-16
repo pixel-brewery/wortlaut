@@ -1,0 +1,93 @@
+<ng-template mosaikDialogHeader>
+  <mosaik-dialog-header slot="header"
+    ><mosaik-dialog-header-text slot="header" text="Import this workspace?"
+  /></mosaik-dialog-header>
+</ng-template>
+<ng-template mosaikDialogContent>
+  @let preview = presenter.preview();
+  <div class="import-preview">
+    <span class="muted"
+      >{{ preview.fileName }} adds a new workspace. Nothing changes until you import it, and keys
+      and logins are not part of it.</span
+    >
+    @if (presenter.message(); as message) {
+      <mosaik-message variant="danger" header="That did not work" [content]="message" />
+    }
+    @if (preview.nameTaken) {
+      <mosaik-message
+        variant="warning"
+        header="This name is taken"
+        content="A workspace of this name exists already. It stays as it is, and this one comes next to it."
+      />
+    }
+    <div class="import-name">
+      <wortlaut-workspace-tile size="small" [code]="preview.code" [color]="preview.color" /><span
+        class="name"
+        >{{ preview.name }}</span
+      >
+    </div>
+    <dl class="import-facts">
+      @for (fact of presenter.facts(); track fact.label) {
+        <div class="import-fact">
+          <dt class="note">{{ fact.label }}</dt>
+          <dd>{{ fact.value }}</dd>
+        </div>
+      }
+    </dl>
+    <div class="import-group">
+      <span class="name">Repositories</span>
+      <span class="note"
+        >The file names no folders. Choose where each repository is on this computer, and the scan
+        finds its projects.</span
+      >
+      @for (repository of presenter.repositories(); track repository.index) {
+        <div class="import-row">
+          <span>{{ repository.name }}</span>
+          @if (repository.folder; as folder) {
+            <code class="small muted">{{ folder }}</code>
+          }
+          <mosaik-button
+            label="Choose folder"
+            variant="neutral"
+            appearance="outline"
+            size="small"
+            [presenterCommand]="{ click: presenter.chooseFolderCommand }"
+            [presenterCommandParameter]="repository.index"
+          />
+        </div>
+      } @empty {
+        <span class="note">None.</span>
+      }
+    </div>
+    <div class="import-group">
+      <span class="name">Pinned rule packs</span>
+      <span class="note"
+        >They go through the check of any other pack, with one change set per repository.</span
+      >
+      @for (pack of preview.packs; track pack.id) {
+        <div class="import-row">
+          <span>{{ pack.name }}</span
+          ><code class="small muted">{{ pack.source }}</code>
+        </div>
+      } @empty {
+        <span class="note">None.</span>
+      }
+    </div>
+  </div>
+</ng-template>
+<ng-template mosaikDialogActions>
+  <mosaik-dialog-actions slot="actions">
+    <mosaik-button
+      label="Keep things as they are"
+      appearance="plain"
+      [presenterCommand]="{ click: presenter.cancelCommand }"
+    />
+    <mosaik-button
+      label="Import workspace"
+      variant="primary"
+      appearance="solid"
+      [isBusy]="presenter.importing()"
+      [presenterCommand]="{ click: presenter.importCommand }"
+    />
+  </mosaik-dialog-actions>
+</ng-template>

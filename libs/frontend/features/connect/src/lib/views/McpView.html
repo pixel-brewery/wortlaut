@@ -25,7 +25,10 @@
                 <mosaik-segment-item
                   [label]="level.label"
                   [isChecked]="level.isChecked"
-                  (click)="presenter.setLevel(level.id)"
+                  [presenterCommandPreventDefault]="false"
+                  [presenterCommandStopPropagation]="false"
+                  [presenterCommand]="{ click: presenter.setLevelCommand }"
+                  [presenterCommandParameter]="level.id"
                 />
               }
             </mosaik-segment>
@@ -36,7 +39,7 @@
             <wortlaut-failure-state
               header="The server could not be checked"
               [message]="presenter.status.error()"
-              (retry)="presenter.status.reload()"
+              [presenterCommand]="{ retry: presenter.reloadStatusCommand }"
             />
           } @else if (presenter.status.value(); as status) {
             <div class="status">
@@ -65,7 +68,10 @@
                   <mosaik-tab-strip-item
                     [label]="tab.label"
                     [isSelected]="tab.isSelected"
-                    (click)="presenter.pickClient(tab.id)"
+                    [presenterCommandPreventDefault]="false"
+                    [presenterCommandStopPropagation]="false"
+                    [presenterCommand]="{ click: presenter.pickClientCommand }"
+                    [presenterCommandParameter]="tab.id"
                   />
                 }
               </mosaik-tab-strip>
@@ -77,7 +83,7 @@
             <wortlaut-failure-state
               header="The steps could not be read"
               [message]="presenter.clients.error()"
-              (retry)="presenter.clients.reload()"
+              [presenterCommand]="{ retry: presenter.reloadClientsCommand }"
             />
           } @else if (presenter.client(); as client) {
             <div class="client-state">
@@ -97,7 +103,8 @@
                       appearance="plain"
                       aria-label="Copy"
                       [label]="presenter.copied() === step.code ? 'Copied' : ''"
-                      (click)="presenter.copy(step.code)"
+                      [presenterCommand]="{ click: presenter.copyCommand }"
+                      [presenterCommandParameter]="step.code"
                     />
                   </div>
                 </mosaik-card>
@@ -123,7 +130,7 @@
               <wortlaut-failure-state
                 header="The tools could not be read"
                 [message]="presenter.tools.error()"
-                (retry)="presenter.tools.reload()"
+                [presenterCommand]="{ retry: presenter.reloadToolsCommand }"
               />
             } @else {
               <div class="table-scroll">
@@ -178,7 +185,7 @@
               <wortlaut-failure-state
                 header="The activity could not be read"
                 [message]="presenter.activity.error()"
-                (retry)="presenter.activity.reload()"
+                [presenterCommand]="{ retry: presenter.reloadActivityCommand }"
               />
             } @else if (presenter.activityRows().length > 0) {
               <ul class="activity-list">

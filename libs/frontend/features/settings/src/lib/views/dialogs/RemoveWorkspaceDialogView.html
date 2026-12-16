@@ -1,0 +1,26 @@
+<ng-template mosaikDialogHeader>
+  <mosaik-dialog-header slot="header"
+    ><mosaik-dialog-header-text slot="header" text="Remove this workspace?"
+  /></mosaik-dialog-header>
+</ng-template>
+<ng-template mosaikDialogContent
+  ><span class="muted"
+    >It goes from Wortlaut. Your repositories and their files stay where they are.</span
+  ></ng-template
+>
+<ng-template mosaikDialogActions>
+  <mosaik-dialog-actions slot="actions">
+    <mosaik-button
+      label="Keep it"
+      appearance="plain"
+      [presenterCommand]="{ click: presenter.keepCommand }"
+    />
+    <mosaik-button
+      label="Remove workspace"
+      variant="danger"
+      appearance="solid"
+      [isBusy]="presenter.busy()"
+      [presenterCommand]="{ click: presenter.removeCommand }"
+    />
+  </mosaik-dialog-actions>
+</ng-template>

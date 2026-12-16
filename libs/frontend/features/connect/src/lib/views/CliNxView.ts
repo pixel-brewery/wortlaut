@@ -1,6 +1,6 @@
 // #region Imports
 
-import { ChangeDetectionStrategy, Component, inject, type OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { FormFieldDirective } from '@pixel-brewery/mosaik-elements-angular/runtime';
 import { BadgeComponent } from '@pixel-brewery/mosaik-elements-angular/components/badge';
 import { ButtonComponent } from '@pixel-brewery/mosaik-elements-angular/components/button';
@@ -25,6 +25,7 @@ import {
   TableHeaderRowComponent,
 } from '@pixel-brewery/mosaik-elements-angular/components/table';
 import { FailureStateComponent, LoadingStateComponent } from '@pixel-brewery/wortlaut-frontend-ui';
+import { CommandDirective, provideViewPresenter, View } from '@pixel-brewery/presenter-angular';
 import { CliNxViewPresenter } from '../view-presenters/CliNxViewPresenter';
 
 // #endregion
@@ -40,6 +41,7 @@ import { CliNxViewPresenter } from '../view-presenters/CliNxViewPresenter';
     ButtonComponent,
     CardComponent,
     CardHeaderComponent,
+    CommandDirective,
     EmptyStateComponent,
     FailureStateComponent,
     FormFieldDirective,
@@ -56,32 +58,9 @@ import { CliNxViewPresenter } from '../view-presenters/CliNxViewPresenter';
     TableHeaderComponent,
     TableHeaderRowComponent,
   ],
-  providers: [CliNxViewPresenter],
+  providers: [provideViewPresenter(CliNxViewPresenter)],
   templateUrl: './CliNxView.html',
   styleUrl: './CliNxView.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class CliNxView implements OnInit {
-  // #region Properties
-
-  /**
-   * Gets the presenter.
-   *
-   * @readonly
-   */
-  protected readonly presenter = inject(CliNxViewPresenter);
-
-  // #endregion
-
-  // #region Methods
-
-  /**
-   * @public
-   * @override
-   */
-  public ngOnInit(): void {
-    void this.presenter.load();
-  }
-
-  // #endregion
-}
+export class CliNxView extends View<CliNxViewPresenter> {}

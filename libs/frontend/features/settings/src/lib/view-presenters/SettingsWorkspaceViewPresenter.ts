@@ -6,7 +6,6 @@ import { Router } from '@angular/router';
 import type {
   WorkspaceColor,
   WorkspaceDetail,
-  WorkspaceImportPreview,
   WorkspaceImportResult,
 } from '@pixel-brewery/wortlaut-contracts';
 import {
@@ -17,6 +16,9 @@ import {
   ShellSession,
   WORKSPACE_COLORS,
 } from '@pixel-brewery/wortlaut-frontend-core';
+import { type Command, command, ViewPresenter } from '@pixel-brewery/presenter-angular';
+import { ImportWorkspaceDialog } from '../services/ImportWorkspaceDialog';
+import { RemoveWorkspaceDialog } from '../services/RemoveWorkspaceDialog';
 
 // #endregion
 
@@ -49,16 +51,37 @@ export function describePackImport(pack: WorkspaceImportResult['packs'][number])
 }
 
 /**
+ * The chip of a repository: an existing one by its position, or a folder that was just added by its token.
+ */
+export interface IRepositoryChip {
+  /**
+   * Gets the position of an existing repository, `-1` for a folder that was just added.
+   *
+   * @readonly
+   */
+  readonly index: number;
+
+  /**
+   * Gets the token of a folder that was just added, `null` for an existing repository.
+   *
+   * @readonly
+   */
+  readonly token: string | null;
+}
+
+/**
  * Owns Settings: workspace. Its values live in the user's profile, so saving touches no repository. New projects start from
  * the shared defaults, which never join the resolution of a project's configuration.
  */
 @Injectable()
-export class SettingsWorkspaceViewPresenter {
+export class SettingsWorkspaceViewPresenter extends ViewPresenter {
   // #region Fields
 
   private readonly _api = inject(DesktopApi);
   private readonly _shell = inject(ShellSession);
   private readonly _router = inject(Router);
+  private readonly _importDialog = inject(ImportWorkspaceDialog);
+  private readonly _removeDialog = inject(RemoveWorkspaceDialog);
   private readonly _model = signal({
     name: '',
     code: '',
@@ -73,15 +96,26 @@ export class SettingsWorkspaceViewPresenter {
   private readonly _message = signal<string | null>(null);
   private readonly _saved = signal(false);
   private readonly _busy = signal(false);
-  private readonly _confirmingRemove = signal(false);
   private readonly _exported = signal<string | null>(null);
-  private readonly _importPreview = signal<WorkspaceImportPreview | null>(null);
-  private readonly _importFolders = signal<
-    Readonly<Record<number, { token: string; displayPath: string }>>
-  >({});
   private readonly _importResult = signal<WorkspaceImportResult | null>(null);
-  private readonly _importing = signal(false);
-  private readonly _importMessage = signal<string | null>(null);
+  private readonly _reloadCommand = command<void>(() => void this.load());
+  private readonly _discardCommand = command<void>(() => this.discard());
+  private readonly _saveCommand = command<void>(() => void this.onExecuteSaveCommand());
+  private readonly _pickColorCommand = command<WorkspaceColor>((color) => this._color.set(color));
+  private readonly _enableScanCommand = command<void>(() => this._scan.set(true));
+  private readonly _disableScanCommand = command<void>(() => this._scan.set(false));
+  private readonly _addFolderCommand = command<void>(() => void this.onExecuteAddFolderCommand());
+  private readonly _removeRepositoryCommand = command<IRepositoryChip>((repository) =>
+    this.onExecuteRemoveRepositoryCommand(repository),
+  );
+  private readonly _exportCommand = command<void>(() => void this.onExecuteExportCommand());
+  private readonly _chooseImportCommand = command<void>(
+    () => void this.onExecuteChooseImportCommand(),
+  );
+  private readonly _openImportedCommand = command<void>(
+    () => void this.onExecuteOpenImportedCommand(),
+  );
+  private readonly _askRemoveCommand = command<void>(() => this.onExecuteAskRemoveCommand());
 
   // #endregion
 
@@ -247,76 +281,11 @@ export class SettingsWorkspaceViewPresenter {
   public readonly busy = this._busy.asReadonly();
 
   /**
-   * Gets whether the question about removing the workspace is open.
-   *
-   * @readonly
-   */
-  public readonly confirmingRemove = this._confirmingRemove.asReadonly();
-
-  /**
    * Gets where the last export went.
    *
    * @readonly
    */
   public readonly exported = this._exported.asReadonly();
-
-  /**
-   * Gets what a checked file would add, while the question is open.
-   *
-   * @readonly
-   */
-  public readonly importPreview = this._importPreview.asReadonly();
-
-  /**
-   * Gets the repositories of the file with the folders chosen for them.
-   *
-   * @readonly
-   */
-  public readonly importRepositories = computed(() =>
-    (this._importPreview()?.repositories ?? []).map((repository, index) => ({
-      index,
-      name: repository.name,
-      folder: this._importFolders()[index]?.displayPath ?? null,
-    })),
-  );
-
-  /**
-   * Gets what the file holds besides its repositories and packs, as it reads.
-   *
-   * @readonly
-   */
-  public readonly importFacts = computed(() => {
-    const preview = this._importPreview();
-
-    if (!preview) {
-      return [];
-    }
-
-    return [
-      { label: 'Short code', value: preview.code },
-      { label: 'Base locale', value: preview.defaults.baseLocale ?? 'Not set' },
-      { label: 'Target locales', value: preview.defaults.targetLocales.join(', ') || 'None' },
-      {
-        label: 'Framework preset',
-        value: preview.defaults.preset ? presetName(preview.defaults.preset) : 'Not set',
-      },
-      { label: 'Scan for projects', value: preview.scanForProjects ? 'On' : 'Off' },
-    ];
-  });
-
-  /**
-   * Gets whether the file is being added.
-   *
-   * @readonly
-   */
-  public readonly importing = this._importing.asReadonly();
-
-  /**
-   * Gets why the file could not be read or added.
-   *
-   * @readonly
-   */
-  public readonly importMessage = this._importMessage.asReadonly();
 
   /**
    * Gets what the last import did.
@@ -336,14 +305,136 @@ export class SettingsWorkspaceViewPresenter {
 
   // #endregion
 
+  /**
+   * Gets the command that reads the workspace again and starts from its values.
+   *
+   * @readonly
+   */
+  public get reloadCommand(): Command<void> {
+    return this._reloadCommand;
+  }
+
+  /**
+   * Gets the command that goes back to the values of the workspace.
+   *
+   * @readonly
+   */
+  public get discardCommand(): Command<void> {
+    return this._discardCommand;
+  }
+
+  /**
+   * Gets the command that saves what changed, in the user's profile.
+   *
+   * @readonly
+   */
+  public get saveCommand(): Command<void> {
+    return this._saveCommand;
+  }
+
+  /**
+   * Gets the command that picks the color.
+   *
+   * @readonly
+   */
+  public get pickColorCommand(): Command<WorkspaceColor> {
+    return this._pickColorCommand;
+  }
+
+  /**
+   * Gets the command that turns the scan for projects on.
+   *
+   * @readonly
+   */
+  public get enableScanCommand(): Command<void> {
+    return this._enableScanCommand;
+  }
+
+  /**
+   * Gets the command that turns the scan for projects off.
+   *
+   * @readonly
+   */
+  public get disableScanCommand(): Command<void> {
+    return this._disableScanCommand;
+  }
+
+  /**
+   * Gets the command that adds a folder through a native dialog.
+   *
+   * @readonly
+   */
+  public get addFolderCommand(): Command<void> {
+    return this._addFolderCommand;
+  }
+
+  /**
+   * Gets the command that takes a repository out of the workspace. Its files stay where they are.
+   *
+   * @readonly
+   */
+  public get removeRepositoryCommand(): Command<IRepositoryChip> {
+    return this._removeRepositoryCommand;
+  }
+
+  /**
+   * Gets the command that saves the settings and the pinned packs of the workspace to a file of the user's choice.
+   * Keys and logins stay here.
+   *
+   * @readonly
+   */
+  public get exportCommand(): Command<void> {
+    return this._exportCommand;
+  }
+
+  /**
+   * Gets the command that asks for a workspace file, checks it in main and asks whether to import it.
+   *
+   * @readonly
+   */
+  public get chooseImportCommand(): Command<void> {
+    return this._chooseImportCommand;
+  }
+
+  /**
+   * Gets the command that opens the workspace that was just imported.
+   *
+   * @readonly
+   */
+  public get openImportedCommand(): Command<void> {
+    return this._openImportedCommand;
+  }
+
+  /**
+   * Gets the command that asks before the workspace goes.
+   *
+   * @readonly
+   */
+  public get askRemoveCommand(): Command<void> {
+    return this._askRemoveCommand;
+  }
+
+  // #endregion
+
   // #region Methods
+
+  /**
+   * Loads the workspace when the view opens.
+   *
+   * @public
+   * @override
+   */
+  public override initialize(): void {
+    super.initialize();
+    void this.load();
+  }
 
   /**
    * Saves the settings and the pinned packs of the workspace to a file of the user's choice. Keys and logins stay here.
    *
    * @returns When it is done.
    */
-  public async exportWorkspace(): Promise<void> {
+  private async onExecuteExportCommand(): Promise<void> {
     const workspace = this.workspace.value();
 
     if (!workspace) {
@@ -363,82 +454,26 @@ export class SettingsWorkspaceViewPresenter {
   }
 
   /**
-   * Asks for a file, checks it in main and shows what it would add. Nothing changes yet.
+   * Asks for a file, checks it in main and asks whether to import it. Nothing changes yet.
    *
    * @returns When the question is open.
    */
-  public async chooseImport(): Promise<void> {
+  private async onExecuteChooseImportCommand(): Promise<void> {
     this._message.set(null);
     this._importResult.set(null);
-    this._importMessage.set(null);
 
     try {
       const { preview } = await this._api.request('workspace.chooseImport', {});
 
-      this._importFolders.set({});
-      this._importPreview.set(preview);
-    } catch (error) {
-      this._message.set(error instanceof Error ? error.message : String(error));
-    }
-  }
-
-  /**
-   * Chooses the folder of a repository of the file, through a native dialog. The file itself names no path.
-   *
-   * @param index The repository.
-   * @returns When it is done.
-   */
-  public async chooseImportFolder(index: number): Promise<void> {
-    this._importMessage.set(null);
-
-    try {
-      const { folder } = await this._api.request('dialog.chooseFolder', { insideToken: null });
-
-      if (folder) {
-        this._importFolders.update((folders) => ({ ...folders, [index]: folder }));
+      if (preview) {
+        this._importDialog.show(preview).subscribe((result) => {
+          if (result) {
+            this._importResult.set(result);
+          }
+        });
       }
     } catch (error) {
-      this._importMessage.set(error instanceof Error ? error.message : String(error));
-    }
-  }
-
-  /**
-   * Closes the question without changing anything.
-   */
-  public cancelImport(): void {
-    this._importPreview.set(null);
-    this._importFolders.set({});
-    this._importMessage.set(null);
-  }
-
-  /**
-   * Adds the file as a new workspace, with the folders the user chose.
-   *
-   * @returns When it is done.
-   */
-  public async confirmImport(): Promise<void> {
-    const preview = this._importPreview();
-
-    if (!preview) {
-      return;
-    }
-
-    this._importing.set(true);
-    this._importMessage.set(null);
-
-    try {
-      this._importResult.set(
-        await this._api.request('workspace.import', {
-          importId: preview.importId,
-          folderTokens: Object.values(this._importFolders()).map((folder) => folder.token),
-        }),
-      );
-      this._importPreview.set(null);
-      this._importFolders.set({});
-    } catch (error) {
-      this._importMessage.set(error instanceof Error ? error.message : String(error));
-    } finally {
-      this._importing.set(false);
+      this._message.set(error instanceof Error ? error.message : String(error));
     }
   }
 
@@ -447,7 +482,7 @@ export class SettingsWorkspaceViewPresenter {
    *
    * @returns When it is open.
    */
-  public async openImported(): Promise<void> {
+  private async onExecuteOpenImportedCommand(): Promise<void> {
     const workspaceId = this._importResult()?.workspaceId;
 
     if (workspaceId) {
@@ -463,7 +498,7 @@ export class SettingsWorkspaceViewPresenter {
    *
    * @returns When it is loaded.
    */
-  public async load(): Promise<void> {
+  private async load(): Promise<void> {
     await this.workspace.reload();
     this.discard();
   }
@@ -471,7 +506,7 @@ export class SettingsWorkspaceViewPresenter {
   /**
    * Goes back to the values of the workspace.
    */
-  public discard(): void {
+  private discard(): void {
     const workspace = this.workspace.value();
 
     if (workspace) {
@@ -494,7 +529,7 @@ export class SettingsWorkspaceViewPresenter {
    *
    * @returns When it is done.
    */
-  public async save(): Promise<void> {
+  private async onExecuteSaveCommand(): Promise<void> {
     const workspace = this.workspace.value();
 
     if (!workspace || !this.canSave()) {
@@ -536,29 +571,11 @@ export class SettingsWorkspaceViewPresenter {
   }
 
   /**
-   * Picks the color.
-   *
-   * @param color The color.
-   */
-  public pickColor(color: WorkspaceColor): void {
-    this._color.set(color);
-  }
-
-  /**
-   * Turns the scan for projects on or off.
-   *
-   * @param isOn The new state.
-   */
-  public setScan(isOn: boolean): void {
-    this._scan.set(isOn);
-  }
-
-  /**
    * Adds a folder through a native dialog.
    *
    * @returns When it is done.
    */
-  public async addFolder(): Promise<void> {
+  private async onExecuteAddFolderCommand(): Promise<void> {
     this._message.set(null);
 
     try {
@@ -576,10 +593,8 @@ export class SettingsWorkspaceViewPresenter {
    * Takes a repository out of the workspace. Its files stay where they are.
    *
    * @param repository The chip of the repository.
-   * @param repository.index The position of an existing repository.
-   * @param repository.token The token of a folder that was just added.
    */
-  public removeRepository(repository: { index: number; token: string | null }): void {
+  private onExecuteRemoveRepositoryCommand(repository: IRepositoryChip): void {
     if (repository.token) {
       this._added.update((folders) =>
         folders.filter((folder) => folder.token !== repository.token),
@@ -590,42 +605,20 @@ export class SettingsWorkspaceViewPresenter {
   }
 
   /**
-   * Asks before the workspace goes.
+   * Asks before the workspace goes. A confirmed removal leaves for the list of workspaces; why one failed shows here.
    */
-  public askRemove(): void {
-    this._confirmingRemove.set(true);
-  }
-
-  /**
-   * Keeps the workspace.
-   */
-  public cancelRemove(): void {
-    this._confirmingRemove.set(false);
-  }
-
-  /**
-   * Removes the workspace from Wortlaut. The user's files stay where they are.
-   *
-   * @returns When it is done.
-   */
-  public async remove(): Promise<void> {
+  private onExecuteAskRemoveCommand(): void {
     const workspace = this.workspace.value();
 
     if (!workspace) {
       return;
     }
 
-    this._busy.set(true);
-
-    try {
-      await this._api.request('workspace.remove', { workspaceId: workspace.id });
-      await this._router.navigate(['/workspaces']);
-    } catch (error) {
-      this._message.set(error instanceof Error ? error.message : String(error));
-    } finally {
-      this._busy.set(false);
-      this._confirmingRemove.set(false);
-    }
+    this._removeDialog.show(workspace.id).subscribe((outcome) => {
+      if (outcome?.error) {
+        this._message.set(outcome.error);
+      }
+    });
   }
 
   // #endregion

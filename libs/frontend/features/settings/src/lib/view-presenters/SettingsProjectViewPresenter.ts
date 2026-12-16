@@ -16,6 +16,7 @@ import {
   RunCenter,
   ShellSession,
 } from '@pixel-brewery/wortlaut-frontend-core';
+import { type Command, command, ViewPresenter } from '@pixel-brewery/presenter-angular';
 
 // #endregion
 
@@ -38,6 +39,44 @@ const LOCALE_TAG = /^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*$/;
  * The lists of chips with their field for a new entry.
  */
 export type SettingsList = 'targetLocales' | 'usedKeys' | 'identicalKeys' | 'identicalValues';
+
+/**
+ * An entry of a list of chips.
+ */
+export interface ISettingsListEntry {
+  /**
+   * Gets the list.
+   *
+   * @readonly
+   */
+  readonly list: SettingsList;
+
+  /**
+   * Gets the entry.
+   *
+   * @readonly
+   */
+  readonly entry: string;
+}
+
+/**
+ * The chip of a resource root: an existing one by its position, or one that was just added by its token.
+ */
+export interface IResourceRootChip {
+  /**
+   * Gets the position of an existing root, `-1` for one that was just added.
+   *
+   * @readonly
+   */
+  readonly index: number;
+
+  /**
+   * Gets the token of a root that was just added, `null` for an existing one.
+   *
+   * @readonly
+   */
+  readonly token: string | null;
+}
 
 /**
  * The lists of Analyzer defaults with what they say.
@@ -80,7 +119,7 @@ function isSameList(a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean
  * repository. A folder comes from a native dialog and main checks that it lies inside the project.
  */
 @Injectable()
-export class SettingsProjectViewPresenter {
+export class SettingsProjectViewPresenter extends ViewPresenter {
   // #region Fields
 
   private readonly _api = inject(DesktopApi);
@@ -112,6 +151,26 @@ export class SettingsProjectViewPresenter {
   private readonly _outcome = signal<WriteOutcome | null>(null);
   private readonly _message = signal<string | null>(null);
   private readonly _busy = signal(false);
+  private readonly _reloadCommand = command<void>(() => void this.load());
+  private readonly _discardCommand = command<void>(() => this.discard());
+  private readonly _saveCommand = command<void>(() => void this.onExecuteSaveCommand());
+  private readonly _checkRuleCommand = command<string>((id) => this.setRule(id, true));
+  private readonly _uncheckRuleCommand = command<string>((id) => this.setRule(id, false));
+  private readonly _addEntryCommand = command<SettingsList>((list) =>
+    this.onExecuteAddEntryCommand(list),
+  );
+  private readonly _removeEntryCommand = command<ISettingsListEntry>(({ list, entry }) =>
+    this.onExecuteRemoveEntryCommand(list, entry),
+  );
+  private readonly _chooseSourceRootCommand = command<void>(
+    () => void this.onExecuteChooseSourceRootCommand(),
+  );
+  private readonly _addResourceRootCommand = command<void>(
+    () => void this.onExecuteAddResourceRootCommand(),
+  );
+  private readonly _removeResourceRootCommand = command<IResourceRootChip>((root) =>
+    this.onExecuteRemoveResourceRootCommand(root),
+  );
 
   // #endregion
 
@@ -330,16 +389,117 @@ export class SettingsProjectViewPresenter {
    */
   public readonly busy = this._busy.asReadonly();
 
+  /**
+   * Gets the command that reads the settings again and starts from them.
+   *
+   * @readonly
+   */
+  public get reloadCommand(): Command<void> {
+    return this._reloadCommand;
+  }
+
+  /**
+   * Gets the command that goes back to the values of the project.
+   *
+   * @readonly
+   */
+  public get discardCommand(): Command<void> {
+    return this._discardCommand;
+  }
+
+  /**
+   * Gets the command that saves what changed, as one change set.
+   *
+   * @readonly
+   */
+  public get saveCommand(): Command<void> {
+    return this._saveCommand;
+  }
+
+  /**
+   * Gets the command that turns a rule on, by its id.
+   *
+   * @readonly
+   */
+  public get checkRuleCommand(): Command<string> {
+    return this._checkRuleCommand;
+  }
+
+  /**
+   * Gets the command that turns a rule off, by its id.
+   *
+   * @readonly
+   */
+  public get uncheckRuleCommand(): Command<string> {
+    return this._uncheckRuleCommand;
+  }
+
+  /**
+   * Gets the command that adds the entry that was typed for a list.
+   *
+   * @readonly
+   */
+  public get addEntryCommand(): Command<SettingsList> {
+    return this._addEntryCommand;
+  }
+
+  /**
+   * Gets the command that removes an entry from a list. Closing a locale never deletes a file.
+   *
+   * @readonly
+   */
+  public get removeEntryCommand(): Command<ISettingsListEntry> {
+    return this._removeEntryCommand;
+  }
+
+  /**
+   * Gets the command that chooses the source root in a native dialog. Main refuses a folder outside of the project.
+   *
+   * @readonly
+   */
+  public get chooseSourceRootCommand(): Command<void> {
+    return this._chooseSourceRootCommand;
+  }
+
+  /**
+   * Gets the command that adds a resource root through a native dialog. Main refuses a folder outside of the project.
+   *
+   * @readonly
+   */
+  public get addResourceRootCommand(): Command<void> {
+    return this._addResourceRootCommand;
+  }
+
+  /**
+   * Gets the command that takes a resource root out of the project's settings. The folder stays where it is.
+   *
+   * @readonly
+   */
+  public get removeResourceRootCommand(): Command<IResourceRootChip> {
+    return this._removeResourceRootCommand;
+  }
+
   // #endregion
 
   // #region Methods
+
+  /**
+   * Loads the settings when the view opens.
+   *
+   * @public
+   * @override
+   */
+  public override initialize(): void {
+    super.initialize();
+    void this.load();
+  }
 
   /**
    * Loads the settings and starts from them.
    *
    * @returns When they are loaded.
    */
-  public async load(): Promise<void> {
+  private async load(): Promise<void> {
     await this._runs.connect();
     await this.settings.reload();
     this.discard();
@@ -348,7 +508,7 @@ export class SettingsProjectViewPresenter {
   /**
    * Goes back to the values of the project.
    */
-  public discard(): void {
+  private discard(): void {
     const settings = this.settings.value();
 
     if (settings) {
@@ -385,7 +545,7 @@ export class SettingsProjectViewPresenter {
    *
    * @returns When it is done.
    */
-  public async save(): Promise<void> {
+  private async onExecuteSaveCommand(): Promise<void> {
     const project = this._shell.project();
 
     if (!project || !this.isDirty()) {
@@ -418,7 +578,7 @@ export class SettingsProjectViewPresenter {
    * @param id The rule.
    * @param isChecked Whether it runs.
    */
-  public setRule(id: string, isChecked: boolean): void {
+  private setRule(id: string, isChecked: boolean): void {
     if (this._rules().has(id) !== isChecked) {
       const next = new Set(this._rules());
 
@@ -437,7 +597,7 @@ export class SettingsProjectViewPresenter {
    *
    * @param list The list.
    */
-  public addEntry(list: SettingsList): void {
+  private onExecuteAddEntryCommand(list: SettingsList): void {
     const entry = this._entries()[list].trim();
 
     if (!entry || this._lists()[list].includes(entry)) {
@@ -461,7 +621,7 @@ export class SettingsProjectViewPresenter {
    * @param list The list.
    * @param entry The entry.
    */
-  public removeEntry(list: SettingsList, entry: string): void {
+  private onExecuteRemoveEntryCommand(list: SettingsList, entry: string): void {
     this._lists.update((lists) => ({
       ...lists,
       [list]: lists[list].filter((candidate) => candidate !== entry),
@@ -473,7 +633,7 @@ export class SettingsProjectViewPresenter {
    *
    * @returns When it is done.
    */
-  public async chooseSourceRoot(): Promise<void> {
+  private async onExecuteChooseSourceRootCommand(): Promise<void> {
     const folder = await this.chooseFolder();
 
     if (folder) {
@@ -486,7 +646,7 @@ export class SettingsProjectViewPresenter {
    *
    * @returns When it is done.
    */
-  public async addResourceRoot(): Promise<void> {
+  private async onExecuteAddResourceRootCommand(): Promise<void> {
     const folder = await this.chooseFolder();
 
     if (folder) {
@@ -498,10 +658,8 @@ export class SettingsProjectViewPresenter {
    * Takes a resource root out of the project's settings. The folder stays where it is.
    *
    * @param root The chip of the root.
-   * @param root.index The position of an existing root.
-   * @param root.token The token of a root that was just added.
    */
-  public removeResourceRoot(root: { index: number; token: string | null }): void {
+  private onExecuteRemoveResourceRootCommand(root: IResourceRootChip): void {
     if (root.token) {
       this._addedRoots.update((roots) =>
         roots.filter((candidate) => candidate.token !== root.token),

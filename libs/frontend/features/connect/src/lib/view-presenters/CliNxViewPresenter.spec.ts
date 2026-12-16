@@ -13,6 +13,17 @@ import {
 
 // #endregion
 
+/**
+ * Lets the asynchronous work a command started settle.
+ */
+async function settle(): Promise<void> {
+  if (vi.isFakeTimers()) {
+    await vi.advanceTimersByTimeAsync(0);
+  } else {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
 const SOURCE_DEFAULT = { kind: 'default', file: null } as const;
 
 function setting(
@@ -156,7 +167,8 @@ describe('CliNxViewPresenter', () => {
   it('lists the commands without a project and reads nothing of one', async () => {
     const { presenter, request } = setUp();
 
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     expect(presenter.hasProject()).toBe(false);
     expect(presenter.filteredCommands()).toEqual(COMMANDS);
@@ -168,7 +180,8 @@ describe('CliNxViewPresenter', () => {
     const { presenter, session, request } = setUp();
 
     await session.refresh();
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     expect(request).toHaveBeenCalledWith('config.getEffective', { projectId: 'p1' });
     expect(request).toHaveBeenCalledWith('cli.commands', { projectId: 'p1' });
@@ -180,7 +193,8 @@ describe('CliNxViewPresenter', () => {
   it('filters the commands by action and by command', async () => {
     const { presenter } = setUp();
 
-    await presenter.load();
+    presenter.initialize();
+    await settle();
 
     presenter.searchForm.text().value.set('ENVIRON');
     expect(presenter.filteredCommands().map((row) => row.label)).toEqual(['Environment']);
@@ -197,7 +211,7 @@ describe('CliNxViewPresenter', () => {
 
     expect(presenter.tab()).toBe('settings');
 
-    presenter.openTab('commands');
+    presenter.openTabCommand.execute('commands');
 
     expect(presenter.tab()).toBe('commands');
   });
@@ -207,7 +221,8 @@ describe('CliNxViewPresenter', () => {
 
     const { presenter, request } = setUp();
 
-    await presenter.copy('npx wortlaut info');
+    presenter.copyCommand.execute('npx wortlaut info');
+    await settle();
 
     expect(request).toHaveBeenCalledWith('clipboard.writeText', { text: 'npx wortlaut info' });
     expect(presenter.copied()).toBe('npx wortlaut info');
@@ -222,7 +237,8 @@ describe('CliNxViewPresenter', () => {
     const { presenter, session, request } = setUp(true);
 
     await session.refresh();
-    await presenter.openSourceFile();
+    presenter.openSourceFileCommand.execute();
+    await settle();
 
     expect(request).toHaveBeenCalledWith('config.openSourceFile', { projectId: 'p1' });
     expect(presenter.message()).toBe('It cannot be opened.');

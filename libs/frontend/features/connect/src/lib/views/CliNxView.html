@@ -12,17 +12,26 @@
       <mosaik-tab-strip-item
         label="Settings"
         [isSelected]="presenter.tab() === 'settings'"
-        (click)="presenter.openTab('settings')"
+        [presenterCommandPreventDefault]="false"
+        [presenterCommandStopPropagation]="false"
+        [presenterCommand]="{ click: presenter.openTabCommand }"
+        [presenterCommandParameter]="'settings'"
       />
       <mosaik-tab-strip-item
         label="Nx"
         [isSelected]="presenter.tab() === 'nx'"
-        (click)="presenter.openTab('nx')"
+        [presenterCommandPreventDefault]="false"
+        [presenterCommandStopPropagation]="false"
+        [presenterCommand]="{ click: presenter.openTabCommand }"
+        [presenterCommandParameter]="'nx'"
       />
       <mosaik-tab-strip-item
         label="Commands"
         [isSelected]="presenter.tab() === 'commands'"
-        (click)="presenter.openTab('commands')"
+        [presenterCommandPreventDefault]="false"
+        [presenterCommandStopPropagation]="false"
+        [presenterCommand]="{ click: presenter.openTabCommand }"
+        [presenterCommandParameter]="'commands'"
       />
     </mosaik-tab-strip>
 
@@ -46,7 +55,7 @@
             <wortlaut-failure-state
               header="These settings could not be resolved"
               [message]="presenter.effective.error()"
-              (retry)="presenter.effective.reload()"
+              [presenterCommand]="{ retry: presenter.reloadEffectiveCommand }"
             />
           } @else {
             <div class="settings-tab">
@@ -107,7 +116,7 @@
                         variant="neutral"
                         appearance="outline"
                         icon="open"
-                        (click)="presenter.openSourceFile()"
+                        [presenterCommand]="{ click: presenter.openSourceFileCommand }"
                       />
                     }
                   </div>
@@ -146,7 +155,7 @@
             <wortlaut-failure-state
               header="The Nx targets could not be read"
               [message]="presenter.nx.error()"
-              (retry)="presenter.nx.reload()"
+              [presenterCommand]="{ retry: presenter.reloadNxCommand }"
             />
           } @else if (presenter.nx.value(); as nx) {
             <section aria-label="Nx targets" class="card-section">
@@ -156,11 +165,7 @@
                   text="Nx targets"
                   [subText]="
                     nx.executor
-                      ? 'Found in ' +
-                        nx.projectCount +
-                        ' projects through ' +
-                        nx.executor +
-                        '. Nothing changes in your setup.'
+                      ? `Found in ${nx.projectCount} projects through ${nx.executor}. Nothing changes in your setup.`
                       : ''
                   "
                 />
@@ -193,7 +198,8 @@
                                     appearance="plain"
                                     aria-label="Copy command"
                                     [label]="presenter.copied() === row.command ? 'Copied' : ''"
-                                    (click)="presenter.copy(row.command)"
+                                    [presenterCommand]="{ click: presenter.copyCommand }"
+                                    [presenterCommandParameter]="row.command"
                                 /></mosaik-table-body-cell>
                               </mosaik-table-body-row>
                             }
@@ -213,7 +219,8 @@
                                     appearance="plain"
                                     aria-label="Copy command"
                                     [label]="presenter.copied() === row.command ? 'Copied' : ''"
-                                    (click)="presenter.copy(row.command)"
+                                    [presenterCommand]="{ click: presenter.copyCommand }"
+                                    [presenterCommandParameter]="row.command"
                                 /></mosaik-table-body-cell>
                               </mosaik-table-body-row>
                             }
@@ -270,7 +277,7 @@
                   <wortlaut-failure-state
                     header="The commands could not be listed"
                     [message]="presenter.commands.error()"
-                    (retry)="presenter.commands.reload()"
+                    [presenterCommand]="{ retry: presenter.reloadCommandListCommand }"
                   />
                 } @else if (presenter.filteredCommands().length > 0) {
                   <div class="table-scroll">

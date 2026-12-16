@@ -11,7 +11,7 @@
   <wortlaut-failure-state
     header="These settings could not be read"
     [message]="presenter.settings.error()"
-    (retry)="presenter.load()"
+    [presenterCommand]="{ retry: presenter.reloadCommand }"
   />
 } @else if (presenter.settings.value(); as settings) {
   <div class="page-content page-content-scroll">
@@ -61,7 +61,7 @@
                 variant="neutral"
                 appearance="outline"
                 size="small"
-                (click)="presenter.chooseSourceRoot()"
+                [presenterCommand]="{ click: presenter.chooseSourceRootCommand }"
               />
             </div>
           </div>
@@ -76,7 +76,8 @@
                   [label]="root.label"
                   [title]="root.label"
                   [closeable]="true"
-                  (closed)="presenter.removeResourceRoot(root)"
+                  [presenterCommand]="{ closed: presenter.removeResourceRootCommand }"
+                  [presenterCommandParameter]="root"
                 />
               } @empty {
                 <span class="muted">No catalog folder yet</span>
@@ -86,7 +87,7 @@
                 icon="add"
                 size="small"
                 appearance="plain"
-                (click)="presenter.addResourceRoot()"
+                [presenterCommand]="{ click: presenter.addResourceRootCommand }"
               />
             </div>
           </div>
@@ -220,7 +221,8 @@
                     [label]="locale"
                     [title]="locale"
                     [closeable]="true"
-                    (closed)="presenter.removeEntry('targetLocales', locale)"
+                    [presenterCommand]="{ closed: presenter.removeEntryCommand }"
+                    [presenterCommandParameter]="{ list: 'targetLocales', entry: locale }"
                   />
                 } @empty {
                   <span class="muted">None yet</span>
@@ -238,7 +240,8 @@
                   icon="add"
                   size="small"
                   appearance="plain"
-                  (click)="presenter.addEntry('targetLocales')"
+                  [presenterCommand]="{ click: presenter.addEntryCommand }"
+                  [presenterCommandParameter]="'targetLocales'"
                 />
               </div>
             </div>
@@ -268,8 +271,11 @@
                 <mosaik-checkbox
                   [label]="rule.id"
                   [isChecked]="rule.isChecked"
-                  (checked)="presenter.setRule(rule.id, true)"
-                  (unchecked)="presenter.setRule(rule.id, false)"
+                  [presenterCommand]="{
+                    checked: presenter.checkRuleCommand,
+                    unchecked: presenter.uncheckRuleCommand,
+                  }"
+                  [presenterCommandParameter]="rule.id"
                 />
               }
             </div>
@@ -287,7 +293,8 @@
                       [label]="item"
                       [title]="item"
                       [closeable]="true"
-                      (closed)="presenter.removeEntry(list.id, item)"
+                      [presenterCommand]="{ closed: presenter.removeEntryCommand }"
+                      [presenterCommandParameter]="{ list: list.id, entry: item }"
                     />
                   } @empty {
                     <span class="muted">None</span>
@@ -296,7 +303,7 @@
                 <div class="field-with-action">
                   <mosaik-textbox
                     size="small"
-                    [attr.aria-label]="'New entry of ' + list.label"
+                    [attr.aria-label]="`New entry of ${list.label}`"
                     [formField]="presenter.entriesForm[list.id]"
                   />
                   <mosaik-button
@@ -304,7 +311,8 @@
                     icon="add"
                     size="small"
                     appearance="plain"
-                    (click)="presenter.addEntry(list.id)"
+                    [presenterCommand]="{ click: presenter.addEntryCommand }"
+                    [presenterCommandParameter]="list.id"
                   />
                 </div>
               </div>
@@ -320,7 +328,7 @@
       label="Discard"
       appearance="plain"
       [disabled]="!presenter.isDirty()"
-      (click)="presenter.discard()"
+      [presenterCommand]="{ click: presenter.discardCommand }"
     />
     <mosaik-button
       label="Save changes"
@@ -328,7 +336,7 @@
       appearance="solid"
       [disabled]="!presenter.isDirty()"
       [isBusy]="presenter.busy()"
-      (click)="presenter.save()"
+      [presenterCommand]="{ click: presenter.saveCommand }"
     />
   </div>
 }

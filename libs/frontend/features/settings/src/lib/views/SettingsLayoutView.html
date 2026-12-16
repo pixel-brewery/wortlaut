@@ -5,7 +5,7 @@
     </div>
     <div class="settings-layout page-content">
       <nav class="settings-nav" aria-label="Settings">
-        @for (section of sections; track section.route) {
+        @for (section of presenter.sections; track section.route) {
           <a
             routerLinkActive
             #active="routerLinkActive"

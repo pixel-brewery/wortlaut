@@ -1,6 +1,6 @@
 // #region Imports
 
-import { ChangeDetectionStrategy, Component, inject, type OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { FormFieldDirective } from '@pixel-brewery/mosaik-elements-angular/runtime';
 import { BadgeComponent } from '@pixel-brewery/mosaik-elements-angular/components/badge';
 import { ButtonComponent } from '@pixel-brewery/mosaik-elements-angular/components/button';
@@ -23,8 +23,10 @@ import {
   FailureStateComponent,
   LoadingStateComponent,
   LocaleLabelComponent,
+  ValueCommandDirective,
   WriteResultComponent,
 } from '@pixel-brewery/wortlaut-frontend-ui';
+import { CommandDirective, provideViewPresenter, View } from '@pixel-brewery/presenter-angular';
 import { SettingsAiViewPresenter } from '../view-presenters/SettingsAiViewPresenter';
 
 // #endregion
@@ -41,6 +43,7 @@ import { SettingsAiViewPresenter } from '../view-presenters/SettingsAiViewPresen
     CardComponent,
     CardHeaderComponent,
     CodexFileAccessNoticeComponent,
+    CommandDirective,
     DryRunNoticeComponent,
     EmptyStateComponent,
     FailureStateComponent,
@@ -53,55 +56,12 @@ import { SettingsAiViewPresenter } from '../view-presenters/SettingsAiViewPresen
     SelectItemComponent,
     TextBoxComponent,
     ToggleSwitchComponent,
+    ValueCommandDirective,
     WriteResultComponent,
   ],
-  providers: [SettingsAiViewPresenter],
+  providers: [provideViewPresenter(SettingsAiViewPresenter)],
   templateUrl: './SettingsAiView.html',
   styleUrl: './SettingsAiView.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class SettingsAiView implements OnInit {
-  // #region Properties
-
-  /**
-   * Gets the presenter.
-   *
-   * @readonly
-   */
-  protected readonly presenter = inject(SettingsAiViewPresenter);
-
-  // #endregion
-
-  // #region Methods
-
-  /**
-   * @public
-   * @override
-   */
-  public ngOnInit(): void {
-    void this.presenter.load();
-  }
-
-  /**
-   * Passes on what the user typed as a key.
-   *
-   * @param providerId The provider.
-   * @param event The value of the password box.
-   */
-  protected onKey(providerId: string, event: unknown): void {
-    // The password box hands over its value as the event.
-    this.presenter.typeKey(providerId, String(event));
-  }
-
-  /**
-   * Passes on the instructions of a locale.
-   *
-   * @param code The locale.
-   * @param event The input event.
-   */
-  protected onLocaleInstructions(code: string, event: Event): void {
-    this.presenter.setLocaleInstructions(code, (event.target as HTMLInputElement).value);
-  }
-
-  // #endregion
-}
+export class SettingsAiView extends View<SettingsAiViewPresenter> {}

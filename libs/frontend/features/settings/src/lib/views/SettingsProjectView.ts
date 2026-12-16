@@ -1,6 +1,6 @@
 // #region Imports
 
-import { ChangeDetectionStrategy, Component, inject, type OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { FormFieldDirective } from '@pixel-brewery/mosaik-elements-angular/runtime';
 import { ButtonComponent } from '@pixel-brewery/mosaik-elements-angular/components/button';
 import {
@@ -24,6 +24,7 @@ import {
   LocaleFlagPipe,
   WriteResultComponent,
 } from '@pixel-brewery/wortlaut-frontend-ui';
+import { CommandDirective, provideViewPresenter, View } from '@pixel-brewery/presenter-angular';
 import { SettingsProjectViewPresenter } from '../view-presenters/SettingsProjectViewPresenter';
 
 // #endregion
@@ -40,6 +41,7 @@ import { SettingsProjectViewPresenter } from '../view-presenters/SettingsProject
     CardHeaderComponent,
     CheckboxComponent,
     ChipComponent,
+    CommandDirective,
     DryRunNoticeComponent,
     EmptyStateComponent,
     FailureStateComponent,
@@ -53,32 +55,9 @@ import { SettingsProjectViewPresenter } from '../view-presenters/SettingsProject
     TextBoxComponent,
     WriteResultComponent,
   ],
-  providers: [SettingsProjectViewPresenter],
+  providers: [provideViewPresenter(SettingsProjectViewPresenter)],
   templateUrl: './SettingsProjectView.html',
   styleUrl: './SettingsProjectView.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class SettingsProjectView implements OnInit {
-  // #region Properties
-
-  /**
-   * Gets the presenter.
-   *
-   * @readonly
-   */
-  protected readonly presenter = inject(SettingsProjectViewPresenter);
-
-  // #endregion
-
-  // #region Methods
-
-  /**
-   * @public
-   * @override
-   */
-  public ngOnInit(): void {
-    void this.presenter.load();
-  }
-
-  // #endregion
-}
+export class SettingsProjectView extends View<SettingsProjectViewPresenter> {}

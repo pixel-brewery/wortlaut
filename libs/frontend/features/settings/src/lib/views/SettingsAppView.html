@@ -5,7 +5,7 @@
     <wortlaut-failure-state
       header="The settings could not be read"
       [message]="presenter.settings.error()"
-      (retry)="presenter.load()"
+      [presenterCommand]="{ retry: presenter.reloadCommand }"
     />
   } @else if (presenter.values(); as values) {
     @if (presenter.message(); as message) {
@@ -34,8 +34,11 @@
             <mosaik-toggle-switch
               aria-label="Start in dry run"
               [isChecked]="values.startInDryRun"
-              (checked)="presenter.setStartInDryRun(true)"
-              (unchecked)="presenter.setStartInDryRun(false)"
+              [presenterCommand]="{
+                checked: presenter.switchOnCommand,
+                unchecked: presenter.switchOffCommand,
+              }"
+              [presenterCommandParameter]="'startInDryRun'"
             />
           </div>
           <div class="switch-row">
@@ -46,8 +49,11 @@
             <mosaik-toggle-switch
               aria-label="Verbose log"
               [isChecked]="values.verboseLog"
-              (checked)="presenter.setVerboseLog(true)"
-              (unchecked)="presenter.setVerboseLog(false)"
+              [presenterCommand]="{
+                checked: presenter.switchOnCommand,
+                unchecked: presenter.switchOffCommand,
+              }"
+              [presenterCommandParameter]="'verboseLog'"
             />
           </div>
           <div class="switch-row">
@@ -58,8 +64,11 @@
             <mosaik-toggle-switch
               aria-label="Cache results"
               [isChecked]="values.cacheResults"
-              (checked)="presenter.setCacheResults(true)"
-              (unchecked)="presenter.setCacheResults(false)"
+              [presenterCommand]="{
+                checked: presenter.switchOnCommand,
+                unchecked: presenter.switchOffCommand,
+              }"
+              [presenterCommandParameter]="'cacheResults'"
             />
           </div>
           <div class="field-row">
@@ -94,17 +103,26 @@
                 <mosaik-segment-item
                   label="System"
                   [isChecked]="values.colorMode === null"
-                  (click)="presenter.setColorMode(null)"
+                  [presenterCommandPreventDefault]="false"
+                  [presenterCommandStopPropagation]="false"
+                  [presenterCommand]="{ click: presenter.pickColorModeCommand }"
+                  [presenterCommandParameter]="'system'"
                 />
                 <mosaik-segment-item
                   label="Light"
                   [isChecked]="values.colorMode === 'light'"
-                  (click)="presenter.setColorMode('light')"
+                  [presenterCommandPreventDefault]="false"
+                  [presenterCommandStopPropagation]="false"
+                  [presenterCommand]="{ click: presenter.pickColorModeCommand }"
+                  [presenterCommandParameter]="'light'"
                 />
                 <mosaik-segment-item
                   label="Dark"
                   [isChecked]="values.colorMode === 'dark'"
-                  (click)="presenter.setColorMode('dark')"
+                  [presenterCommandPreventDefault]="false"
+                  [presenterCommandStopPropagation]="false"
+                  [presenterCommand]="{ click: presenter.pickColorModeCommand }"
+                  [presenterCommandParameter]="'dark'"
                 />
               </mosaik-segment>
             </div>
@@ -133,21 +151,21 @@
                 aria-label="GitHub token"
                 [value]="presenter.githubTokenDraft()"
                 [disabled]="presenter.githubTokenSaving()"
-                (input)="onGithubToken($event)"
+                [wortlautValueCommand]="presenter.typeGithubTokenCommand"
               />
               <div class="actions">
                 <mosaik-button
                   label="Save token"
                   [isBusy]="presenter.githubTokenSaving()"
                   [disabled]="!presenter.githubTokenDraft().trim()"
-                  (click)="presenter.saveGithubToken()"
+                  [presenterCommand]="{ click: presenter.saveGithubTokenCommand }"
                 />
                 @if (presenter.githubTokenConfigured()) {
                   <mosaik-button
                     label="Clear token"
                     appearance="plain"
                     [disabled]="presenter.githubTokenSaving()"
-                    (click)="presenter.saveGithubToken(true)"
+                    [presenterCommand]="{ click: presenter.clearGithubTokenCommand }"
                   />
                 }
               </div>
@@ -187,14 +205,14 @@
                 variant="neutral"
                 appearance="outline"
                 size="small"
-                (click)="presenter.copyInstallCommand()"
+                [presenterCommand]="{ click: presenter.copyInstallCommand }"
               />
               <mosaik-button
                 label="Export run configuration"
                 variant="neutral"
                 appearance="outline"
                 size="small"
-                (click)="presenter.exportRunConfiguration()"
+                [presenterCommand]="{ click: presenter.exportRunConfigurationCommand }"
               />
               <mosaik-button
                 routerLink="/cli-nx"
@@ -219,7 +237,7 @@
               variant="neutral"
               appearance="outline"
               size="small"
-              (click)="presenter.copyBugReport()"
+              [presenterCommand]="{ click: presenter.copyBugReportCommand }"
             />
           </div>
         </mosaik-card-header>

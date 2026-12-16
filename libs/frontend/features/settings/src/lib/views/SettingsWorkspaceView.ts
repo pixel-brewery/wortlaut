@@ -1,6 +1,6 @@
 // #region Imports
 
-import { ChangeDetectionStrategy, Component, inject, type OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { FormFieldDirective } from '@pixel-brewery/mosaik-elements-angular/runtime';
 import { BadgeComponent } from '@pixel-brewery/mosaik-elements-angular/components/badge';
@@ -11,13 +11,6 @@ import {
 } from '@pixel-brewery/mosaik-elements-angular/components/card';
 import { ChipComponent } from '@pixel-brewery/mosaik-elements-angular/components/chip';
 import { ColorSwatchComponent } from '@pixel-brewery/mosaik-elements-angular/components/color-swatch';
-import {
-  DialogActionsComponent,
-  DialogComponent,
-  DialogContentComponent,
-  DialogHeaderComponent,
-  DialogHeaderTextComponent,
-} from '@pixel-brewery/mosaik-elements-angular/components/dialog';
 import { IconComponent } from '@pixel-brewery/mosaik-elements-angular/components/icon';
 import { MessageComponent } from '@pixel-brewery/mosaik-elements-angular/components/message';
 import {
@@ -34,8 +27,8 @@ import {
   FailureStateComponent,
   LoadingStateComponent,
   LocaleFlagPipe,
-  WorkspaceTileComponent,
 } from '@pixel-brewery/wortlaut-frontend-ui';
+import { CommandDirective, provideViewPresenter, View } from '@pixel-brewery/presenter-angular';
 import { SettingsWorkspaceViewPresenter } from '../view-presenters/SettingsWorkspaceViewPresenter';
 
 // #endregion
@@ -53,11 +46,7 @@ import { SettingsWorkspaceViewPresenter } from '../view-presenters/SettingsWorks
     CardHeaderComponent,
     ChipComponent,
     ColorSwatchComponent,
-    DialogActionsComponent,
-    DialogComponent,
-    DialogContentComponent,
-    DialogHeaderComponent,
-    DialogHeaderTextComponent,
+    CommandDirective,
     FailureStateComponent,
     FormFieldDirective,
     IconComponent,
@@ -71,34 +60,10 @@ import { SettingsWorkspaceViewPresenter } from '../view-presenters/SettingsWorks
     SelectItemComponent,
     TextBoxComponent,
     ToggleSwitchComponent,
-    WorkspaceTileComponent,
   ],
-  providers: [SettingsWorkspaceViewPresenter],
+  providers: [provideViewPresenter(SettingsWorkspaceViewPresenter)],
   templateUrl: './SettingsWorkspaceView.html',
   styleUrl: './SettingsWorkspaceView.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class SettingsWorkspaceView implements OnInit {
-  // #region Properties
-
-  /**
-   * Gets the presenter.
-   *
-   * @readonly
-   */
-  protected readonly presenter = inject(SettingsWorkspaceViewPresenter);
-
-  // #endregion
-
-  // #region Methods
-
-  /**
-   * @public
-   * @override
-   */
-  public ngOnInit(): void {
-    void this.presenter.load();
-  }
-
-  // #endregion
-}
+export class SettingsWorkspaceView extends View<SettingsWorkspaceViewPresenter> {}
