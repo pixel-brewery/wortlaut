@@ -5,15 +5,17 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { RunCenter, ShellSession, ShortcutCenter } from '@pixel-brewery/wortlaut-frontend-core';
 import { filter, map } from 'rxjs';
+import { ViewPresenter } from '@pixel-brewery/presenter-angular';
 import { SHELL_NAVIGATION } from '../contracts/shellTokens';
 
 // #endregion
 
 /**
- * Owns what the title bar and the sidebar show: the open workspace and project and the active route.
+ * Owns what the title bar and the sidebar show: the open workspace and project and the active route. The shell's
+ * view provides it once; the title bar and the sidebar read it through their own presenters.
  */
 @Injectable()
-export class AppShellViewPresenter {
+export class AppShellViewPresenter extends ViewPresenter {
   // #region Fields
 
   private readonly _router = inject(Router);
@@ -101,11 +103,22 @@ export class AppShellViewPresenter {
   // #region Methods
 
   /**
+   * Loads what the frame shows when the shell opens.
+   *
+   * @public
+   * @override
+   */
+  public override initialize(): void {
+    super.initialize();
+    void this.load();
+  }
+
+  /**
    * Loads what the frame shows.
    *
    * @returns When it is loaded.
    */
-  public async load(): Promise<void> {
+  private async load(): Promise<void> {
     this._shortcuts.connect();
     await Promise.all([this.session.refresh(), this.session.loadInfo(), this._runs.connect()]);
   }

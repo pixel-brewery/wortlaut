@@ -1,9 +1,9 @@
 @if (presenter.isOpen()) {
-  <div class="palette-layer">
+  <div class="palette-layer" [wortlautSearchPaletteFocus]="presenter.activeId()">
     <mosaik-backdrop
       class="palette-backdrop"
       test-id="search-palette-backdrop"
-      (click)="presenter.close()"
+      [presenterCommand]="{ click: presenter.closeCommand }"
     />
     <div class="palette-position">
       <mosaik-card
@@ -13,7 +13,9 @@
         aria-modal="true"
         aria-label="Search keys, files and commands"
         elevation="extrabold"
-        (keydown)="onKeydown($event)"
+        [wortlautSearchPaletteKeys]="presenter.closeCommand"
+        [wortlautSearchPaletteKeysMove]="presenter.moveCommand"
+        [wortlautSearchPaletteKeysChoose]="presenter.chooseActiveCommand"
       >
         <div slot="header" class="palette-header">
           <mosaik-searchbox
@@ -27,7 +29,7 @@
           />
           <mosaik-kbd class="palette-key" aria-hidden="true">esc</mosaik-kbd>
           <span class="visually-hidden" aria-live="polite" aria-atomic="true">
-            @if (activeItem(); as item) {
+            @if (presenter.activeItem(); as item) {
               {{ item.label }} · {{ item.detail }}
             } @else if (presenter.isEmpty()) {
               Nothing found
@@ -62,12 +64,16 @@
                     class="palette-option"
                     role="option"
                     tabindex="-1"
-                    [attr.test-id]="'search-palette-option-' + item.id"
+                    [attr.test-id]="`search-palette-option-${item.id}`"
                     [attr.aria-selected]="item.id === presenter.activeId()"
                     [attr.data-active]="item.id === presenter.activeId() ? 'true' : null"
                     (mousedown)="$event.preventDefault()"
-                    (click)="presenter.choose(item)"
-                    (keydown.enter)="$event.stopPropagation(); presenter.choose(item)"
+                    [presenterCommand]="{ click: presenter.chooseCommand }"
+                    [presenterCommandParameter]="item"
+                    [wortlautActivateCommand]="presenter.chooseCommand"
+                    [wortlautActivateCommandParameter]="item"
+                    [wortlautActivateCommandKeys]="['Enter']"
+                    [wortlautActivateCommandStopPropagation]="true"
                   >
                     <mosaik-icon class="palette-icon" size="small" [icon]="item.icon" />
                     <span class="palette-text">

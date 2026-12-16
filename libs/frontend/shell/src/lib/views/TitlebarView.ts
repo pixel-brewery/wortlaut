@@ -1,15 +1,18 @@
 // #region Imports
 
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ButtonComponent } from '@pixel-brewery/mosaik-elements-angular/components/button';
 import { IconComponent } from '@pixel-brewery/mosaik-elements-angular/components/icon';
 import { SearchBoxComponent } from '@pixel-brewery/mosaik-elements-angular/components/search-box';
 import { ToggleSwitchComponent } from '@pixel-brewery/mosaik-elements-angular/components/toggle-switch';
-import { WorkspaceTileComponent } from '@pixel-brewery/wortlaut-frontend-ui';
-import { AppShellViewPresenter } from '../view-presenters/AppShellViewPresenter';
-import { SearchPalettePresenter } from '../view-presenters/SearchPalettePresenter';
-import { SearchPaletteComponent } from './SearchPaletteComponent';
+import { CommandDirective, provideViewPresenter, View } from '@pixel-brewery/presenter-angular';
+import {
+  ActivateCommandDirective,
+  WorkspaceTileComponent,
+} from '@pixel-brewery/wortlaut-frontend-ui';
+import { TitlebarViewPresenter } from '../view-presenters/TitlebarViewPresenter';
+import { SearchPaletteView } from './SearchPaletteView';
 
 // #endregion
 
@@ -19,34 +22,19 @@ import { SearchPaletteComponent } from './SearchPaletteComponent';
 @Component({
   selector: 'wortlaut-titlebar',
   imports: [
+    ActivateCommandDirective,
     ButtonComponent,
+    CommandDirective,
     IconComponent,
     RouterLink,
     SearchBoxComponent,
-    SearchPaletteComponent,
+    SearchPaletteView,
     ToggleSwitchComponent,
     WorkspaceTileComponent,
   ],
-  templateUrl: './TitlebarComponent.html',
-  styleUrl: './TitlebarComponent.scss',
+  providers: [provideViewPresenter(TitlebarViewPresenter)],
+  templateUrl: './TitlebarView.html',
+  styleUrl: './TitlebarView.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class TitlebarComponent {
-  // #region Properties
-
-  /**
-   * Gets the presenter.
-   *
-   * @readonly
-   */
-  protected readonly presenter = inject(AppShellViewPresenter);
-
-  /**
-   * Gets the search.
-   *
-   * @readonly
-   */
-  protected readonly palette = inject(SearchPalettePresenter);
-
-  // #endregion
-}
+export class TitlebarView extends View<TitlebarViewPresenter> {}

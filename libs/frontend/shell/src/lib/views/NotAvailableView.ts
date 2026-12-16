@@ -1,8 +1,9 @@
 // #region Imports
 
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { EmptyStateComponent } from '@pixel-brewery/mosaik-elements-angular/components/empty';
+import { provideViewPresenter, View } from '@pixel-brewery/presenter-angular';
+import { NotAvailableViewPresenter } from '../view-presenters/NotAvailableViewPresenter';
 
 // #endregion
 
@@ -12,34 +13,8 @@ import { EmptyStateComponent } from '@pixel-brewery/mosaik-elements-angular/comp
 @Component({
   selector: 'wortlaut-not-available',
   imports: [EmptyStateComponent],
+  providers: [provideViewPresenter(NotAvailableViewPresenter)],
   templateUrl: './NotAvailableView.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class NotAvailableView {
-  // #region Fields
-
-  private readonly _data = inject(ActivatedRoute).snapshot.data as {
-    title: string;
-    description: string;
-  };
-
-  // #endregion
-
-  // #region Properties
-
-  /**
-   * Gets the name of the view.
-   *
-   * @readonly
-   */
-  protected readonly title = this._data.title;
-
-  /**
-   * Gets what the view will do, and what works today.
-   *
-   * @readonly
-   */
-  protected readonly description = this._data.description;
-
-  // #endregion
-}
+export class NotAvailableView extends View<NotAvailableViewPresenter> {}

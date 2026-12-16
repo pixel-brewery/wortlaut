@@ -1,10 +1,11 @@
 // #region Imports
 
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { BadgeComponent } from '@pixel-brewery/mosaik-elements-angular/components/badge';
 import { MenuItemComponent } from '@pixel-brewery/mosaik-elements-angular/components/menu';
-import { AppShellViewPresenter } from '../view-presenters/AppShellViewPresenter';
+import { provideViewPresenter, View } from '@pixel-brewery/presenter-angular';
+import { SidebarViewPresenter } from '../view-presenters/SidebarViewPresenter';
 
 // #endregion
 
@@ -14,19 +15,9 @@ import { AppShellViewPresenter } from '../view-presenters/AppShellViewPresenter'
 @Component({
   selector: 'wortlaut-sidebar',
   imports: [BadgeComponent, MenuItemComponent, RouterLink],
-  templateUrl: './SidebarComponent.html',
-  styleUrl: './SidebarComponent.scss',
+  providers: [provideViewPresenter(SidebarViewPresenter)],
+  templateUrl: './SidebarView.html',
+  styleUrl: './SidebarView.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class SidebarComponent {
-  // #region Properties
-
-  /**
-   * Gets the presenter.
-   *
-   * @readonly
-   */
-  protected readonly presenter = inject(AppShellViewPresenter);
-
-  // #endregion
-}
+export class SidebarView extends View<SidebarViewPresenter> {}

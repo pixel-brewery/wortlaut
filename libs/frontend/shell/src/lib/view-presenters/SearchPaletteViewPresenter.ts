@@ -10,6 +10,7 @@ import {
   ShellSession,
   ShortcutCenter,
 } from '@pixel-brewery/wortlaut-frontend-core';
+import { type Command, command, ViewPresenter } from '@pixel-brewery/presenter-angular';
 import { SHELL_NAVIGATION } from '../contracts/shellTokens';
 
 // #endregion
@@ -70,7 +71,7 @@ export type SearchPaletteItem =
  * Owns the search of the title bar: commands come from the routes of the app, keys and files from main. A result opens what it names.
  */
 @Injectable()
-export class SearchPalettePresenter {
+export class SearchPaletteViewPresenter extends ViewPresenter {
   // #region Fields
 
   private readonly _api = inject(DesktopApi);
@@ -89,6 +90,11 @@ export class SearchPalettePresenter {
   private readonly _busy = signal(false);
   private readonly _message = signal<string | null>(null);
   private readonly _activeIndex = signal(0);
+  private readonly _openCommand = command<void>(() => this.open());
+  private readonly _closeCommand = command<void>(() => this.close());
+  private readonly _chooseCommand = command<SearchPaletteItem>((item) => void this.choose(item));
+  private readonly _chooseActiveCommand = command<void>(() => void this.onExecuteChooseActive());
+  private readonly _moveCommand = command<1 | -1>((step) => this.move(step));
   private _timer: ReturnType<typeof setTimeout> | null = null;
   private _asked = 0;
 
@@ -100,6 +106,8 @@ export class SearchPalettePresenter {
    * Constructs a new instance of the `SearchPalettePresenter` class.
    */
   public constructor() {
+    super();
+
     bindShortcuts({
       search: () => {
         this.open();
@@ -239,6 +247,61 @@ export class SearchPalettePresenter {
    */
   public readonly isTruncated = computed(() => this._results()?.truncated ?? false);
 
+  /**
+   * Gets the active result, which Enter opens.
+   *
+   * @readonly
+   */
+  public readonly activeItem = computed(
+    () => this.items().find((item) => item.id === this.activeId()) ?? null,
+  );
+
+  /**
+   * Gets the command that opens the search, while a workspace is open.
+   *
+   * @readonly
+   */
+  public get openCommand(): Command<void> {
+    return this._openCommand;
+  }
+
+  /**
+   * Gets the command that closes the search.
+   *
+   * @readonly
+   */
+  public get closeCommand(): Command<void> {
+    return this._closeCommand;
+  }
+
+  /**
+   * Gets the command that opens a result: a command goes to its view, a key to Translations and a file to the
+   * application the system has for it.
+   *
+   * @readonly
+   */
+  public get chooseCommand(): Command<SearchPaletteItem> {
+    return this._chooseCommand;
+  }
+
+  /**
+   * Gets the command that opens the active result.
+   *
+   * @readonly
+   */
+  public get chooseActiveCommand(): Command<void> {
+    return this._chooseActiveCommand;
+  }
+
+  /**
+   * Gets the command that walks the results: `1` to the next, `-1` to the one before.
+   *
+   * @readonly
+   */
+  public get moveCommand(): Command<1 | -1> {
+    return this._moveCommand;
+  }
+
   // #endregion
 
   // #region Methods
@@ -246,7 +309,7 @@ export class SearchPalettePresenter {
   /**
    * Opens the search.
    */
-  public open(): void {
+  private open(): void {
     if (this._session.workspace()) {
       this._model.set({ text: '' });
       this._results.set(null);
@@ -259,35 +322,33 @@ export class SearchPalettePresenter {
   /**
    * Closes the search.
    */
-  public close(): void {
+  private close(): void {
     this._isOpen.set(false);
   }
 
   /**
-   * Answers a key while the search is open.
+   * Walks the results, around from the last to the first and back.
    *
-   * @param event The key.
-   * @returns When what it opens is open.
+   * @param step `1` for the next result, `-1` for the one before.
    */
-  public async onKey(event: KeyboardEvent): Promise<void> {
+  private move(step: 1 | -1): void {
     const count = this.items().length;
 
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
+    if (count > 0) {
+      this._activeIndex.set((Math.min(this._activeIndex(), count - 1) + step + count) % count);
+    }
+  }
 
-      if (count > 0) {
-        const step = event.key === 'ArrowDown' ? 1 : -1;
+  /**
+   * Opens the active result.
+   *
+   * @returns When it is open.
+   */
+  private async onExecuteChooseActive(): Promise<void> {
+    const active = this.activeItem();
 
-        this._activeIndex.set((Math.min(this._activeIndex(), count - 1) + step + count) % count);
-      }
-    } else if (event.key === 'Enter') {
-      event.preventDefault();
-
-      const active = this.items().find((item) => item.id === this.activeId());
-
-      if (active) {
-        await this.choose(active);
-      }
+    if (active) {
+      await this.choose(active);
     }
   }
 
@@ -297,7 +358,7 @@ export class SearchPalettePresenter {
    * @param item The result.
    * @returns When it is open.
    */
-  public async choose(item: SearchPaletteItem): Promise<void> {
+  private async choose(item: SearchPaletteItem): Promise<void> {
     this._message.set(null);
 
     try {

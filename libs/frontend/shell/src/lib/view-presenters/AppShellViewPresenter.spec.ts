@@ -95,6 +95,21 @@ function setUp(url: string, state: unknown = STATE) {
   };
 }
 
+/**
+ * Lets the asynchronous work the presenter started settle.
+ */
+async function settle(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/**
+ * Initializes the presenter as its view does, and waits for what it loads.
+ */
+async function load(presenter: AppShellViewPresenter): Promise<void> {
+  presenter.initialize();
+  await settle();
+}
+
 function items(presenter: AppShellViewPresenter) {
   return presenter.navigation().flatMap((group) => group.items);
 }
@@ -107,7 +122,7 @@ describe('AppShellViewPresenter', () => {
   it('disables project items until a project is open', async () => {
     const { presenter } = setUp('/projects', { ...STATE, project: null });
 
-    await presenter.load();
+    await load(presenter);
 
     expect(items(presenter).map((item) => [item.label, item.disabled])).toEqual([
       ['Projects', false],
@@ -121,7 +136,7 @@ describe('AppShellViewPresenter', () => {
   it('enables them with an open project', async () => {
     const { presenter } = setUp('/runs');
 
-    await presenter.load();
+    await load(presenter);
 
     expect(items(presenter).every((item) => !item.disabled)).toBe(true);
   });
@@ -129,7 +144,7 @@ describe('AppShellViewPresenter', () => {
   it('lets the active item follow the route, with everything below it', async () => {
     const { presenter, goTo } = setUp('/projects');
 
-    await presenter.load();
+    await load(presenter);
     expect(
       items(presenter)
         .filter((item) => item.isActive)
@@ -168,7 +183,7 @@ describe('AppShellViewPresenter', () => {
 
     expect(presenter.versionLabel()).toBe('');
 
-    await presenter.load();
+    await load(presenter);
 
     expect(presenter.versionLabel()).toBe('Wortlaut 0.2.0');
   });
@@ -178,7 +193,7 @@ describe('AppShellViewPresenter', () => {
     const { presenter } = setUp('/overview');
 
     // act
-    await presenter.load();
+    await load(presenter);
 
     // assert
     const items = presenter.navigation().flatMap((group) => group.items);
@@ -192,7 +207,7 @@ describe('AppShellViewPresenter', () => {
     const { presenter } = setUp('/overview');
     const api = TestBed.inject(DesktopApi) as unknown as { request: ReturnType<typeof vi.fn> };
 
-    await presenter.load();
+    await load(presenter);
 
     // act
     await presenter.session.setDryRun(true);
@@ -211,7 +226,7 @@ describe('AppShellViewPresenter', () => {
     // arrange
     const onPacks = setUp('/rule-packs/add');
 
-    await onPacks.presenter.load();
+    await load(onPacks.presenter);
 
     // assert
     expect(onPacks.presenter.project()).toBeNull();
@@ -225,7 +240,7 @@ describe('AppShellViewPresenter', () => {
     // arrange
     const elsewhere = setUp('/runs');
 
-    await elsewhere.presenter.load();
+    await load(elsewhere.presenter);
 
     // assert
     expect(elsewhere.presenter.project()?.name).toBe('Shop');

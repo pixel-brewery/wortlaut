@@ -5,7 +5,7 @@ import { Router } from '@angular/router';
 import { DesktopApi, ShellSession, ShortcutCenter } from '@pixel-brewery/wortlaut-frontend-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SHELL_NAVIGATION } from '../contracts/shellTokens';
-import { SearchPalettePresenter } from './SearchPalettePresenter';
+import { SearchPaletteViewPresenter } from './SearchPaletteViewPresenter';
 
 // #endregion
 
@@ -59,7 +59,7 @@ function setUp(
 
   TestBed.configureTestingModule({
     providers: [
-      SearchPalettePresenter,
+      SearchPaletteViewPresenter,
       { provide: DesktopApi, useValue: { request, onEvent: () => () => undefined } },
       { provide: Router, useValue: { navigate, navigateByUrl } },
       { provide: SHELL_NAVIGATION, useValue: NAVIGATION },
@@ -67,7 +67,7 @@ function setUp(
   });
 
   return {
-    presenter: TestBed.inject(SearchPalettePresenter),
+    presenter: TestBed.inject(SearchPaletteViewPresenter),
     request,
     navigate,
     navigateByUrl,
@@ -75,18 +75,18 @@ function setUp(
   };
 }
 
-async function search(presenter: SearchPalettePresenter, text: string): Promise<void> {
+async function search(presenter: SearchPaletteViewPresenter, text: string): Promise<void> {
   presenter.form.text().value.set(text);
   TestBed.tick();
   await vi.advanceTimersByTimeAsync(200);
   TestBed.tick();
 }
 
-function key(name: string): KeyboardEvent {
-  return new KeyboardEvent('keydown', { key: name, cancelable: true });
+async function settle(): Promise<void> {
+  await vi.advanceTimersByTimeAsync(0);
 }
 
-describe('SearchPalettePresenter', () => {
+describe('SearchPaletteViewPresenter', () => {
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -119,7 +119,7 @@ describe('SearchPalettePresenter', () => {
     const { presenter, session } = setUp({ project: null });
 
     await session.refresh();
-    presenter.open();
+    presenter.openCommand.execute();
 
     // assert
     expect(presenter.items().map((item) => item.label)).toContain('Projects');
@@ -131,7 +131,7 @@ describe('SearchPalettePresenter', () => {
     const { presenter, request, session } = setUp();
 
     await session.refresh();
-    presenter.open();
+    presenter.openCommand.execute();
 
     // act
     await search(presenter, 'a');
@@ -150,20 +150,35 @@ describe('SearchPalettePresenter', () => {
     const { presenter, navigateByUrl, session } = setUp();
 
     await session.refresh();
-    presenter.open();
+    presenter.openCommand.execute();
     await search(presenter, 'detect');
 
     const index = presenter.items().findIndex((item) => item.label === 'Detect');
 
     // act
     for (let step = 0; step < index; step++) {
-      await presenter.onKey(key('ArrowDown'));
+      presenter.moveCommand.execute(1);
     }
 
-    await presenter.onKey(key('Enter'));
+    presenter.chooseActiveCommand.execute();
+    await settle();
 
     // assert
     expect(navigateByUrl).toHaveBeenCalledWith('/detect');
+    expect(presenter.isOpen()).toBe(false);
+  });
+
+  it('closes with its command', async () => {
+    // arrange
+    const { presenter, session } = setUp();
+
+    await session.refresh();
+    presenter.openCommand.execute();
+
+    // act
+    presenter.closeCommand.execute();
+
+    // assert
     expect(presenter.isOpen()).toBe(false);
   });
 
@@ -172,12 +187,12 @@ describe('SearchPalettePresenter', () => {
     const { presenter, session } = setUp();
 
     await session.refresh();
-    presenter.open();
+    presenter.openCommand.execute();
 
     const last = presenter.items().at(-1)?.id;
 
     // act
-    await presenter.onKey(key('ArrowUp'));
+    presenter.moveCommand.execute(-1);
 
     // assert
     expect(presenter.activeId()).toBe(last);
@@ -188,11 +203,12 @@ describe('SearchPalettePresenter', () => {
     const { presenter, navigate, request, session } = setUp();
 
     await session.refresh();
-    presenter.open();
+    presenter.openCommand.execute();
     await search(presenter, 'loc');
 
     // act
-    await presenter.choose(presenter.items().find((item) => item.kind === 'key') as never);
+    presenter.chooseCommand.execute(presenter.items().find((item) => item.kind === 'key') as never);
+    await settle();
 
     // assert
     expect(request).toHaveBeenCalledWith('shell.setProject', { projectId: 'p2' });
@@ -204,11 +220,14 @@ describe('SearchPalettePresenter', () => {
     const { presenter, request, session } = setUp({ openFails: true });
 
     await session.refresh();
-    presenter.open();
+    presenter.openCommand.execute();
     await search(presenter, 'lang');
 
     // act
-    await presenter.choose(presenter.items().find((item) => item.kind === 'file') as never);
+    presenter.chooseCommand.execute(
+      presenter.items().find((item) => item.kind === 'file') as never,
+    );
+    await settle();
 
     // assert
     expect(request).toHaveBeenCalledWith('search.openFile', { id: 'f1' });
@@ -221,7 +240,7 @@ describe('SearchPalettePresenter', () => {
     const { presenter, session } = setUp();
 
     await session.refresh();
-    presenter.open();
+    presenter.openCommand.execute();
 
     // act
     presenter.form.text().value.set(null as never);
@@ -250,7 +269,7 @@ describe('SearchPalettePresenter', () => {
       ),
     );
     await session.refresh();
-    presenter.open();
+    presenter.openCommand.execute();
 
     // act
     await search(presenter, 'zzz');
