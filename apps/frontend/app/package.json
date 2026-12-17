@@ -14,7 +14,7 @@
     "@angular/core": "22.2.4",
     "@angular/platform-browser": "22.2.4",
     "@angular/router": "22.2.4",
-    "@pixel-brewery/mosaik-elements-angular": "0.1.260",
+    "@pixel-brewery/mosaik-elements-angular": "0.1.261",
     "@pixel-brewery/wortlaut-frontend-core": "workspace:^",
     "@pixel-brewery/wortlaut-frontend-feature-analyze": "workspace:^",
     "@pixel-brewery/wortlaut-frontend-feature-connect": "workspace:^",
